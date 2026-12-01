@@ -19,9 +19,9 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict
 
 from naezlo.api.deps import OrgContextDep
-from naezlo.db import SessionScope
+from naezlo.db import CLIENT_ID_MAX_LENGTH, SessionScope
 from naezlo.errors import TooManyRequestsError
-from naezlo.live import CLIENT_ID_MAX_LENGTH, Hub, TooManyStreamsError
+from naezlo.live import Hub, TooManyStreamsError
 from naezlo.permissions import visible_ids
 from naezlo.principals import Principal
 

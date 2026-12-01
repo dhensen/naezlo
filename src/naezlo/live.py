@@ -26,15 +26,11 @@ import asyncpg
 from sqlalchemy import func, make_url, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from naezlo.db import ORIGIN_INFO_KEY
+
 logger = logging.getLogger(__name__)
 
 CHANNEL = "naezlo_changes"
-
-# The request header with which a browser tab names itself, and where `get_session` keeps
-# it on the session (`session.info`). A tab is not told about its own changes.
-CLIENT_ID_HEADER = "X-Client-Id"
-CLIENT_ID_MAX_LENGTH = 64
-ORIGIN_INFO_KEY = "live_origin"
 
 # A stream that is this many changes behind is ended instead; the browser connects again
 # and fetches everything.
@@ -88,11 +84,6 @@ class Change:
             list_id=None if fields["l"] is None else uuid.UUID(fields["l"]),
             origin=fields["c"],
         )
-
-
-def client_id(value: str | None) -> str | None:
-    """The client id a browser sent, or None when it sent none or one that is too long."""
-    return value if value and len(value) <= CLIENT_ID_MAX_LENGTH else None
 
 
 async def publish(

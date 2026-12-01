@@ -26,16 +26,13 @@ from naezlo.api.deps import OrgContext
 from naezlo.api.live import LiveChangeOut, org_events_route
 from naezlo.app import create_app
 from naezlo.config import Settings
-from naezlo.db import transaction
+from naezlo.db import CLIENT_ID_HEADER, ORIGIN_INFO_KEY, client_id, transaction
 from naezlo.live import (
     CHANNEL,
-    CLIENT_ID_HEADER,
     MAX_STREAMS_PER_USER,
     MAX_WAITING_CHANGES,
-    ORIGIN_INFO_KEY,
     Change,
     Hub,
-    client_id,
     ending_on_signal,
     listening,
     publish,

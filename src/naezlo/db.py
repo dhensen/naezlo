@@ -20,8 +20,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from naezlo.live import CLIENT_ID_HEADER, ORIGIN_INFO_KEY, client_id
-
 # Deterministic constraint names, so Alembic can address them in later migrations.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_N_label)s",
@@ -92,6 +90,19 @@ async def transaction(
 # Opens a session with its transaction, for code that runs outside a FastAPI route (the MCP
 # server): `async with session_scope() as session`. The app's one is `app.state.session_scope`.
 SessionScope = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+# The request header with which a browser tab names itself, and where `get_session` keeps
+# it on the session (`session.info`). Live updates (`naezlo.live`) announce a change with
+# it, so that a tab is not told about its own changes.
+CLIENT_ID_HEADER = "X-Client-Id"
+CLIENT_ID_MAX_LENGTH = 64
+ORIGIN_INFO_KEY = "live_origin"
+
+
+def client_id(value: str | None) -> str | None:
+    """The client id a browser sent, or None when it sent none or one that is too long."""
+    return value if value and len(value) <= CLIENT_ID_MAX_LENGTH else None
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
