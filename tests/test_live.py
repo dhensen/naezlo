@@ -9,7 +9,8 @@ Two tests at the end do commit, to cover the way through the database.
 import asyncio
 import signal
 import uuid
-from collections.abc import AsyncGenerator, Awaitable
+from collections.abc import AsyncGenerator, Awaitable, MutableMapping
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -26,6 +27,7 @@ from naezlo.config import Settings
 from naezlo.db import transaction
 from naezlo.live import (
     CLIENT_ID_HEADER,
+    MAX_STREAMS_PER_USER,
     MAX_WAITING_CHANGES,
     ORIGIN_INFO_KEY,
     Change,
@@ -407,6 +409,133 @@ async def test_a_client_id_that_is_too_long_is_refused(client: AsyncClient) -> N
     response = await client.get(f"/api/orgs/{org_id}/events", params={"client": "x" * 65})
 
     assert response.status_code == 422
+
+
+# --- Over HTTP ---
+
+
+class OpenRequest:
+    """A GET that the test keeps open, the way a browser keeps a stream: httpx's transport
+    for an app only answers when the whole response is there."""
+
+    def __init__(self, app: FastAPI, client: AsyncClient, path: str) -> None:
+        self.status: int | None = None
+        self.headers: dict[str, str] = {}
+        self.body = b""
+        self.ended = False
+        self._heard = asyncio.Event()
+        self._asked = False
+        self._left = asyncio.Event()
+        cookies = "; ".join(f"{cookie.name}={cookie.value}" for cookie in client.cookies.jar)
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"host", b"test"), (b"cookie", cookies.encode())],
+            "client": ("127.0.0.1", 1),
+            "server": ("test", 80),
+        }
+        self._task = asyncio.create_task(app(scope, self._receive, self._send))
+
+    async def _receive(self) -> MutableMapping[str, Any]:
+        if not self._asked:
+            self._asked = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await self._left.wait()
+        return {"type": "http.disconnect"}
+
+    async def _send(self, message: MutableMapping[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            self.status = message["status"]
+            self.headers = {name.decode(): value.decode() for name, value in message["headers"]}
+        else:
+            self.body += message.get("body", b"")
+            self.ended = not message.get("more_body", False)
+        self._heard.set()
+
+    async def until(self, text: str) -> None:
+        """Wait until the response has this text in it."""
+        while text.encode() not in self.body:
+            assert not self.ended, self.body
+            self._heard.clear()
+            await soon(self._heard.wait())
+
+    async def leave(self) -> None:
+        """The browser goes away."""
+        self._left.set()
+        await soon(self._task)
+
+    async def finished(self) -> None:
+        """Wait until the server has ended the response."""
+        await soon(self._task)
+
+
+async def test_over_http_the_stream_is_server_sent_events(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    org_id, project_id, list_id, _ = await ada_list(client)
+    hub: Hub = app.state.live
+    request = OpenRequest(app, client, f"/api/orgs/{org_id}/events")
+
+    await request.until(": open")
+    assert request.status == 200
+    assert request.headers["content-type"].startswith("text/event-stream")
+    assert request.headers["cache-control"] == "no-cache"
+
+    hub.dispatch(change(org_id, project_id, list_id))
+    await request.until(f'data: {{"project_id":"{project_id}","list_id":"{list_id}"}}\n\n')
+
+    hub.close_all()
+    await request.finished()
+    assert request.ended
+
+
+async def test_a_browser_that_goes_away_leaves_the_hub(app: FastAPI, client: AsyncClient) -> None:
+    org_id, _, _, _ = await ada_list(client)
+    hub: Hub = app.state.live
+    request = OpenRequest(app, client, f"/api/orgs/{org_id}/events")
+    await request.until(": open")
+    assert hub._subscriptions  # pyright: ignore[reportPrivateUsage]
+    assert hub._streams_of  # pyright: ignore[reportPrivateUsage]
+
+    await request.leave()
+
+    assert not hub._subscriptions  # pyright: ignore[reportPrivateUsage]
+    assert not hub._streams_of  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_a_user_can_have_only_so_many_streams(
+    app: FastAPI, client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    org_id, project_id, _, _ = await ada_list(client)
+    await join(db_session, other_client, org_id, project_id, ProjectRole.VIEWER)
+    path = f"/api/orgs/{org_id}/events"
+    requests = [OpenRequest(app, client, path) for _ in range(MAX_STREAMS_PER_USER)]
+    for request in requests:
+        await request.until(": open")
+
+    response = await client.get(path)
+    assert response.status_code == 429
+    assert response.json() == {
+        "detail": "Too many live streams are open",
+        "code": "too_many_requests",
+    }
+    # It is per user: someone else is not kept out.
+    others = OpenRequest(app, other_client, path)
+    await others.until(": open")
+
+    # And a stream that ends makes room for a next one.
+    await requests[0].leave()
+    again = OpenRequest(app, client, path)
+    await again.until(": open")
+    for request in [*requests[1:], others, again]:
+        await request.leave()
 
 
 # --- Through the database (these commit) ---

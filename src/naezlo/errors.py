@@ -27,6 +27,11 @@ class NotFoundError(AppError):
         super().__init__(404, "not_found", detail)
 
 
+class TooManyRequestsError(AppError):
+    def __init__(self, detail: str = "Too many requests") -> None:
+        super().__init__(429, "too_many_requests", detail)
+
+
 class ForbiddenError(AppError):
     """The caller can see the resource, but the action needs a higher role."""
 

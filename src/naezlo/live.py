@@ -39,6 +39,10 @@ ORIGIN_INFO_KEY = "live_origin"
 # A stream that is this many changes behind is ended instead; the browser connects again
 # and fetches everything.
 MAX_WAITING_CHANGES = 256
+# How many streams one user can have open in one server process. A browser only holds one
+# per tab that is shown; this is against a client that opens them without end, because
+# every open stream asks the database what its user can see whenever something changes.
+MAX_STREAMS_PER_USER = 8
 RECONNECT_SECONDS = 2.0
 
 
@@ -102,6 +106,10 @@ async def publish(
     await session.execute(select(func.pg_notify(CHANNEL, change.encode())))
 
 
+class TooManyStreamsError(Exception):
+    """The user already has `MAX_STREAMS_PER_USER` streams open in this process."""
+
+
 class Subscription:
     """The changes in one organization, for one stream."""
 
@@ -139,6 +147,21 @@ class Hub:
     def __init__(self) -> None:
         self._subscriptions: dict[uuid.UUID, set[Subscription]] = {}
         self._shut_down = False
+        self._streams_of: dict[uuid.UUID, int] = {}
+
+    def take_slot(self, user_id: uuid.UUID) -> None:
+        """Count one more stream of the user; `TooManyStreamsError` when they have the most
+        they can have. `give_slot` when that stream is over."""
+        streams = self._streams_of.get(user_id, 0)
+        if streams >= MAX_STREAMS_PER_USER:
+            raise TooManyStreamsError
+        self._streams_of[user_id] = streams + 1
+
+    def give_slot(self, user_id: uuid.UUID) -> None:
+        if self._streams_of[user_id] == 1:
+            del self._streams_of[user_id]
+        else:
+            self._streams_of[user_id] -= 1
 
     @contextlib.contextmanager
     def subscribe(self, organization_id: uuid.UUID) -> Generator[Subscription]:

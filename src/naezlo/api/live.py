@@ -14,13 +14,14 @@ import uuid
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict
 
 from naezlo.api.deps import OrgContextDep
 from naezlo.db import SessionScope
-from naezlo.live import CLIENT_ID_MAX_LENGTH, Hub
+from naezlo.errors import TooManyRequestsError
+from naezlo.live import CLIENT_ID_MAX_LENGTH, Hub, TooManyStreamsError
 from naezlo.permissions import visible_ids
 from naezlo.principals import Principal
 
@@ -46,7 +47,22 @@ async def _visible(session_scope: SessionScope, principal: Principal) -> frozens
     return await asyncio.shield(look())
 
 
-@router.get("", response_class=EventSourceResponse)
+async def stream_slot(org: OrgContextDep, request: Request) -> AsyncGenerator[None]:
+    """One of the caller's streams, for as long as the request lasts; 429 when they have
+    the most they can have. A dependency, because the route itself only runs when the
+    answer has begun and can no longer refuse."""
+    hub: Hub = request.app.state.live
+    try:
+        hub.take_slot(org.user.id)
+    except TooManyStreamsError:
+        raise TooManyRequestsError("Too many live streams are open") from None
+    try:
+        yield
+    finally:
+        hub.give_slot(org.user.id)
+
+
+@router.get("", response_class=EventSourceResponse, dependencies=[Depends(stream_slot)])
 async def org_events_route(
     org: OrgContextDep,
     request: Request,
