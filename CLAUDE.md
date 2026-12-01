@@ -13,7 +13,7 @@ to the hosted service, ask before committing.
 
 ## Layout
 
-- `src/naezlo/`: backend package (`app.py` has the `create_app()` factory, `mailer.py` the Mailgun client, `config.py` the
+- `src/naezlo/`: backend package (`app.py` has the `create_app()` factory, `mailer.py` the Mailgun client, `live.py` the live updates (PostgreSQL NOTIFY to the open browser tabs), `config.py` the
   `Settings`, `db.py` the SQLAlchemy `Base`, mixins, engine and `get_session`, `models/` the ORM models,
   `services/` the domain logic, `permissions.py` the permission service, `principals.py` the `Principal` actor type, `api/` the routers under `/api`, `auth.py` the session helpers and
   `current_user`, `google.py` the Google OpenID Connect client, `errors.py` the API errors,
@@ -116,6 +116,11 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   Logic that the MCP tools will share goes in `src/naezlo/services/`; routes stay thin.
 - Routes that need a signed-in user take `user: CurrentUser` (from `naezlo.auth`); settings come
   from `settings: SettingsDep` (from `naezlo.config`), never from `get_settings()` in a route.
+- A change that people should see without a reload needs nothing extra when it records an audit
+  event with a `project_id`: `record_event` announces it (`naezlo.live.publish`, in the same
+  transaction). The browser then fetches the queries under `['projects', <id>]` or
+  `['lists', <id>]` again (`frontend/src/live/hooks.ts`), so keep a new query of a project or a
+  list under one of those keys. Details: "Live updates" in `DECISIONS.md`.
 - Errors: raise `naezlo.errors.AppError(status, code, detail)` or a subclass (`NotFoundError`,
   `NotAuthenticatedError`). The body is `{"detail": ..., "code": ...}`. Don't raise `HTTPException`.
 - Google login goes through `naezlo.google.GoogleClient` (`app.state.google`, `None` when not

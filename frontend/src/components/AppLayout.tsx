@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet } from 'react-router'
 
+import { useLiveUpdates } from '../live/hooks'
 import { useCurrentOrganization } from '../orgs/hooks'
 import { rememberOrganization } from '../orgs/paths'
 import { Logo } from './Logo'
@@ -18,6 +19,7 @@ export function AppLayout() {
   const { slug, organization } = useCurrentOrganization()
   const [navOpen, setNavOpen] = useState(false)
   const currentSlug = organization?.slug
+  useLiveUpdates(organization?.id)
 
   useEffect(() => {
     if (currentSlug !== undefined) {

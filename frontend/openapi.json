@@ -1233,6 +1233,33 @@
         "title": "ListRole",
         "type": "string"
       },
+      "LiveChangeOut": {
+        "properties": {
+          "list_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Id"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "list_id"
+        ],
+        "title": "LiveChangeOut",
+        "type": "object"
+      },
       "MeOut": {
         "properties": {
           "organizations": {
@@ -1492,6 +1519,72 @@
         ],
         "title": "ProjectRole",
         "type": "string"
+      },
+      "ServerSentEvent": {
+        "description": "Represents a single Server-Sent Event.\n\nWhen `yield`ed from a *path operation function* that uses\n`response_class=EventSourceResponse`, each `ServerSentEvent` is encoded\ninto the [SSE wire format](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream)\n(`text/event-stream`).\n\nIf you yield a plain object (dict, Pydantic model, etc.) instead, it is\nautomatically JSON-encoded and sent as the `data:` field.\n\nAll `data` values **including plain strings** are JSON-serialized.\n\nFor example, `data=\"hello\"` produces `data: \"hello\"` on the wire (with\nquotes).",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "data": {
+            "title": "Data"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "raw_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Data"
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry"
+          }
+        },
+        "title": "ServerSentEvent",
+        "type": "object"
       },
       "UserOut": {
         "properties": {
@@ -3173,6 +3266,96 @@
         "summary": "Update Agent Route",
         "tags": [
           "agents"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/events": {
+      "get": {
+        "operationId": "org_events_route_api_orgs__org_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/LiveChangeOut"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ServerSentEvent"
+                          }
+                        ],
+                        "title": "Streamitem Org Events Route Api Orgs  Org Id  Events Get"
+                      },
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Org Events Route",
+        "tags": [
+          "live"
         ]
       }
     },

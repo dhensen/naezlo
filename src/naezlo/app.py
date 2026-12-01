@@ -15,6 +15,7 @@ from naezlo.db import create_engine, create_session_factory, transaction
 from naezlo.errors import install_error_handlers
 from naezlo.frontend import install_frontend
 from naezlo.google import GoogleClient
+from naezlo.live import Hub, ending_on_signal, listening
 from naezlo.mailer import create_mailer
 from naezlo.mcp_server import create_mcp_server, mcp_asgi_app
 from naezlo.mcp_server.server import MCP_PATH
@@ -39,13 +40,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return app.state.session_scope()
 
     mcp_server = create_mcp_server(settings, session_scope)
+    live = Hub()
     mcp_app = mcp_asgi_app(mcp_server, settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        # The MCP endpoint only answers while its session manager runs.
-        async with mcp_server.session_manager.run():
-            yield
+        # The MCP endpoint only answers while its session manager runs; the live streams
+        # only hear of changes while the app listens to the database, and they end when
+        # the server is told to stop (it waits for them).
+        async with mcp_server.session_manager.run(), listening(settings.database_url, live):
+            with ending_on_signal(live):
+                yield
         await engine.dispose()
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -55,6 +60,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # What code outside a route (the MCP server) opens its sessions with.
     app.state.session_scope = lambda: transaction(session_factory)
     app.state.mcp_server = mcp_server
+    # The open live streams of this process (`naezlo.live`).
+    app.state.live = live
     # None when Google login is not configured; the Google routes then answer 404.
     app.state.google = (
         GoogleClient(settings.google_client_id, settings.google_client_secret)

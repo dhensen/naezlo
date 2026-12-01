@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from naezlo import live
 from naezlo.errors import AppError
 from naezlo.models import AuditAction, AuditEvent, PrincipalKind, Project, TodoList
 from naezlo.permissions import visible_lists
@@ -59,6 +60,9 @@ async def record_event(
 
     The event belongs to the organization the principal acts in. It is flushed, not committed:
     when the request fails, the event is rolled back together with the change.
+
+    Everything that is recorded is also announced to the open browser tabs (`naezlo.live`),
+    so a change by a person and one by an agent reach them the same way.
     """
     event = AuditEvent(
         organization_id=principal.organization_id,
@@ -74,6 +78,8 @@ async def record_event(
     )
     session.add(event)
     await session.flush()
+    if project_id is not None:
+        await live.publish(session, principal.organization_id, project_id, list_id)
     return event
 
 

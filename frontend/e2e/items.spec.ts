@@ -135,6 +135,8 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
 })
 
 test('a change that the server rejects is undone and explained', async ({ page }) => {
+  // Without the live stream, which would tell the page of the change below before the click.
+  await page.route('**/api/orgs/*/events*', (route) => route.abort())
   await signIn(page)
   const { listId, listUrl } = await newList(page)
   const made = await page.request.post(`/api/lists/${listId}/items`, { data: { title: 'Buy milk' } })

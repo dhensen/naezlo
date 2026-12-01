@@ -92,9 +92,24 @@ async def transaction(
 SessionScope = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
+# The request header with which a browser tab names itself, and where `get_session` keeps
+# it on the session (`session.info`). Live updates (`naezlo.live`) announce a change with
+# it, so that a tab is not told about its own changes.
+CLIENT_ID_HEADER = "X-Client-Id"
+CLIENT_ID_MAX_LENGTH = 64
+ORIGIN_INFO_KEY = "live_origin"
+
+
+def client_id(value: str | None) -> str | None:
+    """The client id a browser sent, or None when it sent none or one that is too long."""
+    return value if value and len(value) <= CLIENT_ID_MAX_LENGTH else None
+
+
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """One session and one transaction per request: commit on success, roll back on error."""
     async with transaction(request.app.state.session_factory) as session:
+        # The browser tab that asks, so that its own changes are not announced back to it.
+        session.info[ORIGIN_INFO_KEY] = client_id(request.headers.get(CLIENT_ID_HEADER))
         yield session
 
 

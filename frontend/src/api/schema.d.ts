@@ -493,6 +493,23 @@ export interface paths {
         patch: operations["update_agent_route_api_orgs__org_id__agents__agent_id__patch"];
         trace?: never;
     };
+    "/api/orgs/{org_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Org Events Route */
+        get: operations["org_events_route_api_orgs__org_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/invitations": {
         parameters: {
             query?: never;
@@ -1314,6 +1331,16 @@ export interface components {
          * @enum {string}
          */
         ListRole: "none" | "viewer" | "editor" | "admin";
+        /** LiveChangeOut */
+        LiveChangeOut: {
+            /** List Id */
+            list_id: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+        };
         /** MeOut */
         MeOut: {
             /** Organizations */
@@ -1420,6 +1447,37 @@ export interface components {
          * @enum {string}
          */
         ProjectRole: "viewer" | "editor" | "admin";
+        /**
+         * ServerSentEvent
+         * @description Represents a single Server-Sent Event.
+         *
+         *     When `yield`ed from a *path operation function* that uses
+         *     `response_class=EventSourceResponse`, each `ServerSentEvent` is encoded
+         *     into the [SSE wire format](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream)
+         *     (`text/event-stream`).
+         *
+         *     If you yield a plain object (dict, Pydantic model, etc.) instead, it is
+         *     automatically JSON-encoded and sent as the `data:` field.
+         *
+         *     All `data` values **including plain strings** are JSON-serialized.
+         *
+         *     For example, `data="hello"` produces `data: "hello"` on the wire (with
+         *     quotes).
+         */
+        ServerSentEvent: {
+            /** Comment */
+            comment?: string | null;
+            /** Data */
+            data?: unknown;
+            /** Event */
+            event?: string | null;
+            /** Id */
+            id?: string | null;
+            /** Raw Data */
+            raw_data?: string | null;
+            /** Retry */
+            retry?: number | null;
+        };
         /** UserOut */
         UserOut: {
             /** Avatar Url */
@@ -2542,6 +2600,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    org_events_route_api_orgs__org_id__events_get: {
+        parameters: {
+            query?: {
+                client?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Validation Error */
