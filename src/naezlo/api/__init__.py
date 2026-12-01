@@ -11,6 +11,7 @@ from naezlo.api import (
     items,
     list_grants,
     lists,
+    live,
     me,
     members,
     oauth,
@@ -38,6 +39,7 @@ api_router.include_router(items.router)
 api_router.include_router(items.assignees_router)
 api_router.include_router(audit.project_router)
 api_router.include_router(audit.list_router)
+api_router.include_router(live.router)
 api_router.include_router(oauth.router)
 
 __all__ = ["api_router"]

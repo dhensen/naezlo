@@ -20,6 +20,19 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 })
 
+/**
+ * The name of this browser tab, sent with every call. The live stream (`src/live`) is opened
+ * with the same name, and the server leaves this tab's own changes out of it.
+ */
+export const CLIENT_ID = crypto.randomUUID()
+
+api.use({
+  onRequest({ request }) {
+    request.headers.set('X-Client-Id', CLIENT_ID)
+    return request
+  },
+})
+
 /** A failed API call. `message` is written for the person and can be shown as it is. */
 export class ApiError extends Error {
   /** The HTTP status, or 0 when there was no answer at all. */

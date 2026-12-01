@@ -20,6 +20,8 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from naezlo.live import CLIENT_ID_HEADER, ORIGIN_INFO_KEY, client_id
+
 # Deterministic constraint names, so Alembic can address them in later migrations.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_N_label)s",
@@ -95,6 +97,8 @@ SessionScope = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     """One session and one transaction per request: commit on success, roll back on error."""
     async with transaction(request.app.state.session_factory) as session:
+        # The browser tab that asks, so that its own changes are not announced back to it.
+        session.info[ORIGIN_INFO_KEY] = client_id(request.headers.get(CLIENT_ID_HEADER))
         yield session
 
 

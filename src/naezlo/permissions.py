@@ -493,6 +493,14 @@ def visible_projects(principal: Principal) -> Select[Project]:
     return in_organization.where(manages | granted)
 
 
+async def visible_ids(session: AsyncSession, principal: Principal) -> frozenset[uuid.UUID]:
+    """The ids of every project and every list the principal can see (`visible_projects` and
+    `accessible_lists`): what a live stream may tell them about."""
+    project_ids = await session.scalars(visible_projects(principal).with_only_columns(Project.id))
+    list_ids = await session.scalars(accessible_lists(principal).with_only_columns(TodoList.id))
+    return frozenset(project_ids) | frozenset(list_ids)
+
+
 async def project_stays_administrable(
     session: AsyncSession, project: Project, without: ProjectGrant
 ) -> bool:
