@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 
 import { CLIENT_ID } from '../api/client'
 import type { Schemas } from '../api/client'
+import { ME_KEY } from '../api/queryClient'
 import { listKey } from '../lists/hooks'
 import { projectsKey } from '../orgs/hooks'
 import { projectKey } from '../projects/hooks'
@@ -46,6 +47,9 @@ export function useLiveUpdates(organizationId: string | undefined): void {
       onChange: (data) => applyLiveChange(queryClient, organizationId, data as LiveChange),
       // Nobody knows what was missed, so everything is fetched again.
       onResume: () => void queryClient.invalidateQueries(),
+      // The user may be signed out, or no longer a member: asking who they are tells, and
+      // then this page (and with it the stream) goes away. See `createQueryClient`.
+      onRefused: () => void queryClient.invalidateQueries({ queryKey: ME_KEY }),
     })
   }, [organizationId, queryClient])
 }

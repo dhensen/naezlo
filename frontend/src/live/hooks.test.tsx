@@ -2,7 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, test } from 'vitest'
 
 import { CLIENT_ID } from '../api/client'
-import { ACME, ADA_IN_ORGS, BETA, item, json, mockApi, project, todoList } from '../test/api'
+import { APP_NAME } from '../config'
+import { ACME, ADA_IN_ORGS, BETA, config, item, json, mockApi, NOT_SIGNED_IN, project, todoList } from '../test/api'
 import { FakeEventSource, stubEventSource } from '../test/eventSource'
 import { renderApp } from '../test/render'
 
@@ -17,7 +18,7 @@ const ITEMS = `GET /api/lists/${BACKLOG.id}/items`
 const LIST = `GET /api/lists/${BACKLOG.id}`
 const PROJECTS = `GET /api/orgs/${ACME.id}/projects`
 
-function routes() {
+function routes(): Record<string, Response> {
   return {
     'GET /api/me': json(ADA_IN_ORGS),
     [PROJECTS]: json([WEBSITE]),
@@ -101,6 +102,18 @@ test('after a time without the stream everything is fetched again', async () => 
   expect(await screen.findByText('Bake bread')).toBeVisible()
   await waitFor(() => expect(asked(fetchMock)['GET /api/me']).toBe(before['GET /api/me'] + 1))
   expect(asked(fetchMock)[PROJECTS]).toBe(before[PROJECTS] + 1)
+})
+
+test('a stream that is refused because the session is gone leads to the login page', async () => {
+  const { backend, stream } = await openListPage()
+
+  backend['GET /api/me'] = NOT_SIGNED_IN()
+  backend['GET /api/config'] = config()
+  stream.fail()
+
+  expect(await screen.findByRole('heading', { name: `Sign in to ${APP_NAME}` })).toBeVisible()
+  // The page is gone, and its stream with it: nothing tries again.
+  expect(FakeEventSource.made).toHaveLength(1)
 })
 
 test('leaving the organization closes the stream', async () => {

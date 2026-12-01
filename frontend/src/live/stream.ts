@@ -4,6 +4,11 @@ export interface LiveStreamHandlers {
   onChange: (data: unknown) => void
   /** The stream is open after a time without one: what happened meanwhile was not told. */
   onResume: () => void
+  /**
+   * The server answered with something that is not a stream. The browser does not say what:
+   * it can be an error while the server restarts, or the user is signed out or no longer a member.
+   */
+  onRefused: () => void
 }
 
 /** How long to wait before the next try after the browser gave up, per failure in a row. */
@@ -45,6 +50,7 @@ export function followLiveStream(url: string, handlers: LiveStreamHandlers): () 
         const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)]
         failures += 1
         retry = setTimeout(connect, delay)
+        handlers.onRefused()
       }
     }
   }

@@ -11,7 +11,7 @@ function setHidden(hidden: boolean) {
 }
 
 function follow() {
-  const handlers = { onChange: vi.fn(), onResume: vi.fn() }
+  const handlers = { onChange: vi.fn(), onResume: vi.fn(), onRefused: vi.fn() }
   const stop = followLiveStream('/api/orgs/acme/events', handlers)
   return { ...handlers, stop }
 }
@@ -74,6 +74,18 @@ test('tries again, less and less often, when the browser gave up', () => {
   latest().fail()
   vi.advanceTimersByTime(RETRY_DELAYS_MS[0])
   expect(FakeEventSource.made).toHaveLength(before + 1)
+  stop()
+})
+
+test('says so when the server refused the stream, not when the connection dropped', () => {
+  const { onRefused, stop } = follow()
+  latest().open()
+
+  latest().drop()
+  expect(onRefused).not.toHaveBeenCalled()
+
+  latest().fail()
+  expect(onRefused).toHaveBeenCalledTimes(1)
   stop()
 })
 
