@@ -12,6 +12,7 @@ import uuid
 from collections.abc import AsyncGenerator, Awaitable, MutableMapping
 from typing import Any
 
+import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.sse import ServerSentEvent
@@ -20,6 +21,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.requests import Request
 
+from naezlo import live
 from naezlo.api.deps import OrgContext
 from naezlo.api.live import LiveChangeOut, org_events_route
 from naezlo.app import create_app
@@ -564,6 +566,28 @@ async def test_a_change_is_heard_when_its_transaction_commits(
                 Change(organization_id, PROJECT, LIST, origin="tab-1")
             ]
             assert subscription._waiting.qsize() == 0  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_the_listener_goes_on_after_an_error_nobody_expected(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connect = asyncpg.connect
+    tries = 0
+
+    async def failing_once(dsn: str) -> object:
+        nonlocal tries
+        tries += 1
+        if tries == 1:
+            raise asyncpg.InterfaceError("not an error of the network or of the database")
+        return await connect(dsn)
+
+    monkeypatch.setattr(asyncpg, "connect", failing_once)
+    monkeypatch.setattr(live, "RECONNECT_SECONDS", 0.01)
+
+    async with listening(settings.database_url, Hub()) as ready:
+        await soon(ready.wait())
+
+    assert tries == 2
 
 
 async def test_what_the_api_changes_reaches_the_hub(settings: Settings) -> None:

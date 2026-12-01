@@ -230,6 +230,10 @@ async def _listen(database_url: str, hub: Hub, ready: asyncio.Event) -> None:
             logger.warning("Live updates: the database connection was lost")
         except (OSError, asyncpg.PostgresError) as error:
             logger.warning("Live updates: cannot listen to the database (%s)", error)
+        except Exception:
+            # Whatever it is, the task must not end: the process would go on serving streams
+            # that never say anything, and nobody would know.
+            logger.exception("Live updates: listening to the database failed")
         await asyncio.sleep(RECONNECT_SECONDS)
 
 
