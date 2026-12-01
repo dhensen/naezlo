@@ -17,7 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.sse import ServerSentEvent
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.requests import Request
 
@@ -597,6 +597,67 @@ async def test_the_listener_connects_with_a_url_that_has_options_for_sqlalchemy(
 
     async with listening(url, Hub()) as ready:
         await soon(ready.wait())
+
+
+async def test_a_lost_listening_connection_is_made_again_and_ends_the_streams(
+    settings: Settings, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live, "RECONNECT_SECONDS", 0.01)
+    hub = Hub()
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    organization_id = uuid.uuid7()
+
+    async with listening(settings.database_url, hub) as ready:
+        await soon(ready.wait())
+        with hub.subscribe(organization_id) as subscription:
+            async with sessions() as session:
+                await session.execute(
+                    text(
+                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                        " WHERE pid <> pg_backend_pid() AND query LIKE 'LISTEN%naezlo_changes%'"
+                    )
+                )
+            # Changes may have been missed: the stream ends.
+            assert await soon(subscription.next_changes()) is None
+        await soon(ready.wait())
+        with hub.subscribe(organization_id) as subscription:
+            async with transaction(sessions) as session:
+                await publish(session, organization_id, PROJECT)
+            assert await soon(subscription.next_changes()) == [Change(organization_id, PROJECT)]
+
+
+async def test_a_listening_connection_that_does_not_answer_is_made_again(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live, "RECONNECT_SECONDS", 0.01)
+    monkeypatch.setattr(live, "CHECK_SECONDS", 0.01)
+    connect = asyncpg.connect
+    execute = asyncpg.Connection.execute
+    made: list[Any] = []
+    second = asyncio.Event()
+
+    async def counting(**parts: Any) -> object:
+        made.append(await connect(**parts))
+        if len(made) == 2:
+            second.set()
+        return made[-1]
+
+    async def silent_on_the_first(connection: Any, query: str, *args: Any, **more: Any) -> str:
+        if connection is made[0] and query == "SELECT 1":
+            raise TimeoutError
+        return await execute(connection, query, *args, **more)
+
+    monkeypatch.setattr(asyncpg, "connect", counting)
+    monkeypatch.setattr(asyncpg.Connection, "execute", silent_on_the_first)
+
+    async with listening(settings.database_url, Hub()) as ready:
+        await soon(second.wait())
+        await soon(ready.wait())
+        # The second one answers, and is kept.
+        await asyncio.sleep(0.1)
+        assert len(made) == 2
+
+    assert made[0].is_closed()
 
 
 async def test_what_the_api_changes_reaches_the_hub(settings: Settings) -> None:

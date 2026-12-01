@@ -44,6 +44,10 @@ MAX_WAITING_CHANGES = 256
 # every open stream asks the database what its user can see whenever something changes.
 MAX_STREAMS_PER_USER = 8
 RECONNECT_SECONDS = 2.0
+# How often the listening connection is asked whether it is still there, and how long it
+# may take to answer.
+CHECK_SECONDS = 30.0
+CHECK_TIMEOUT_SECONDS = 5.0
 
 
 @dataclass(frozen=True)
@@ -243,7 +247,14 @@ async def _listen_once(database_url: str, hub: Hub, ready: asyncio.Event) -> Non
         # end, and their browsers fetch everything when they connect again.
         hub.close_all()
         ready.set()
-        await lost.wait()
+        while not lost.is_set():
+            # The connection is silent by nature, so one that was dropped without a word
+            # (a firewall, a network that went away) looks like one with nothing to say.
+            # A question now and then tells them apart: no answer in time is an error.
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(lost.wait(), timeout=CHECK_SECONDS)
+                break
+            await connection.execute("SELECT 1", timeout=CHECK_TIMEOUT_SECONDS)
     finally:
         ready.clear()
         if not connection.is_closed():
