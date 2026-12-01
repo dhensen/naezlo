@@ -574,12 +574,12 @@ async def test_the_listener_goes_on_after_an_error_nobody_expected(
     connect = asyncpg.connect
     tries = 0
 
-    async def failing_once(dsn: str) -> object:
+    async def failing_once(**parts: Any) -> object:
         nonlocal tries
         tries += 1
         if tries == 1:
             raise asyncpg.InterfaceError("not an error of the network or of the database")
-        return await connect(dsn)
+        return await connect(**parts)
 
     monkeypatch.setattr(asyncpg, "connect", failing_once)
     monkeypatch.setattr(live, "RECONNECT_SECONDS", 0.01)
@@ -588,6 +588,15 @@ async def test_the_listener_goes_on_after_an_error_nobody_expected(
         await soon(ready.wait())
 
     assert tries == 2
+
+
+async def test_the_listener_connects_with_a_url_that_has_options_for_sqlalchemy(
+    settings: Settings,
+) -> None:
+    url = f"{settings.database_url}?prepared_statement_cache_size=0&ssl=prefer"
+
+    async with listening(url, Hub()) as ready:
+        await soon(ready.wait())
 
 
 async def test_what_the_api_changes_reaches_the_hub(settings: Settings) -> None:

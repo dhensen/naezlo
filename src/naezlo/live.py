@@ -20,7 +20,7 @@ import uuid
 from collections.abc import AsyncGenerator, Generator
 from dataclasses import dataclass
 from types import FrameType
-from typing import Any
+from typing import Any, Literal
 
 import asyncpg
 from sqlalchemy import func, make_url, select
@@ -194,7 +194,38 @@ class Hub:
         self.close_all()
 
 
-async def _listen_once(dsn: str, hub: Hub, ready: asyncio.Event) -> None:
+_SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
+_SSL_MODES: dict[str, _SslMode] = {
+    "disable": "disable",
+    "allow": "allow",
+    "prefer": "prefer",
+    "require": "require",
+    "verify-ca": "verify-ca",
+    "verify-full": "verify-full",
+}
+
+
+async def _connect(database_url: str) -> asyncpg.Connection[asyncpg.Record]:
+    """A connection of asyncpg itself to the database of the app's URL.
+
+    The parts are handed over one by one. The URL is one for SQLAlchemy: asyncpg would take
+    what it does not know in the query of a DSN (`prepared_statement_cache_size`) for a
+    setting of the server, and be refused. Of the query only `ssl` is taken over.
+    """
+    url = make_url(database_url)
+    asked = url.query.get("ssl")
+    ssl = _SSL_MODES.get(asked) if isinstance(asked, str) else None
+    return await asyncpg.connect(
+        host=url.host,
+        port=url.port,
+        user=url.username,
+        password=url.password,
+        database=url.database,
+        ssl=ssl,
+    )
+
+
+async def _listen_once(database_url: str, hub: Hub, ready: asyncio.Event) -> None:
     """Hear the changes on one connection, until it is lost."""
 
     def heard(_connection: object, _pid: int, _channel: str, payload: object) -> None:
@@ -204,7 +235,7 @@ async def _listen_once(dsn: str, hub: Hub, ready: asyncio.Event) -> None:
             logger.exception("Live updates: a notification that is not a change")
 
     lost = asyncio.Event()
-    connection = await asyncpg.connect(dsn)
+    connection = await _connect(database_url)
     try:
         connection.add_termination_listener(lambda _connection: lost.set())
         await connection.add_listener(CHANNEL, heard)
@@ -223,10 +254,9 @@ async def _listen_once(dsn: str, hub: Hub, ready: asyncio.Event) -> None:
 async def _listen(database_url: str, hub: Hub, ready: asyncio.Event) -> None:
     """Hear the changes on a connection of its own, for as long as the task runs. A lost
     connection is made again."""
-    dsn = make_url(database_url).set(drivername="postgresql").render_as_string(hide_password=False)
     while True:
         try:
-            await _listen_once(dsn, hub, ready)
+            await _listen_once(database_url, hub, ready)
             logger.warning("Live updates: the database connection was lost")
         except (OSError, asyncpg.PostgresError) as error:
             logger.warning("Live updates: cannot listen to the database (%s)", error)
