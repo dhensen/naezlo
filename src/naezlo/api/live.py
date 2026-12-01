@@ -24,6 +24,7 @@ from naezlo.errors import TooManyRequestsError
 from naezlo.live import Hub, TooManyStreamsError
 from naezlo.permissions import visible_ids
 from naezlo.principals import Principal
+from naezlo.services.organizations import get_organization_membership
 
 router = APIRouter(prefix="/orgs/{org_id}/events", tags=["live"])
 
@@ -37,10 +38,17 @@ class LiveChangeOut(BaseModel):
     list_id: uuid.UUID | None
 
 
-async def _visible(session_scope: SessionScope, principal: Principal) -> frozenset[uuid.UUID]:
-    async def look() -> frozenset[uuid.UUID]:
+async def _visible(
+    session_scope: SessionScope, principal: Principal
+) -> frozenset[uuid.UUID] | None:
+    """What the caller can see now; None when they are no longer a member of the organization."""
+
+    async def look() -> frozenset[uuid.UUID] | None:
         async with session_scope() as session:
-            return await visible_ids(session, principal)
+            member = await get_organization_membership(
+                session, principal.organization_id, principal.id
+            )
+            return None if member is None else await visible_ids(session, principal)
 
     # Shielded: a browser that goes away cancels the stream at any moment. A query that is
     # under way then still finishes, and its connection goes back to the pool in order.
@@ -76,6 +84,8 @@ async def org_events_route(
     principal = org.principal
     with hub.subscribe(principal.organization_id) as subscription:
         visible = await _visible(session_scope, principal)
+        if visible is None:  # pragma: no cover (removed between the request and its answer)
+            return
         # Something to send at once, so the browser knows the stream is open.
         yield ServerSentEvent(comment="open")
         # What the caller saw and sees no longer, until they are told so (see below).
@@ -86,7 +96,11 @@ async def org_events_route(
             # This look can already show a change that is announced only in a later batch: what
             # went out of sight stays owed until it is told, or the change that hid it would
             # then find it neither before nor now and be kept from the one it concerns.
-            before, visible = visible, await _visible(session_scope, principal)
+            before, now = visible, await _visible(session_scope, principal)
+            if now is None:
+                # No longer a member: the stream ends. The browser's next try is answered 404.
+                return
+            visible = now
             owed = (owed | before) - visible
             told: set[LiveChangeOut] = set()
             for change in changes:

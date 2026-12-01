@@ -394,6 +394,25 @@ async def test_a_deleted_list_is_told(
     await stream.aclose()
 
 
+async def test_the_stream_of_someone_who_is_no_longer_a_member_ends(
+    app: FastAPI, client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    org_id, project_id, list_id, _ = await ada_list(client)
+    grace_id = await join(db_session, other_client, org_id, project_id, ProjectRole.VIEWER)
+    stream = await open_stream(app, db_session, "grace@example.com", org_id)
+
+    await db_session.execute(
+        delete(Membership).where(
+            Membership.organization_id == uuid.UUID(org_id),
+            Membership.user_id == uuid.UUID(grace_id),
+        )
+    )
+    app.state.live.dispatch(change(org_id, project_id, list_id))
+
+    with pytest.raises(StopAsyncIteration):
+        await soon(anext(stream))
+
+
 async def test_the_stream_ends_when_the_hub_closes_it(
     app: FastAPI, client: AsyncClient, db_session: AsyncSession
 ) -> None:
