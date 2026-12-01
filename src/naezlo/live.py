@@ -235,7 +235,7 @@ async def _listen_once(database_url: str, hub: Hub, ready: asyncio.Event) -> Non
     def heard(_connection: object, _pid: int, _channel: str, payload: object) -> None:
         try:
             hub.dispatch(Change.decode(str(payload)))
-        except ValueError, KeyError, TypeError:
+        except Exception:
             logger.exception("Live updates: a notification that is not a change")
 
     lost = asyncio.Event()

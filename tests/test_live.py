@@ -17,7 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.sse import ServerSentEvent
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.requests import Request
 
@@ -28,6 +28,7 @@ from naezlo.app import create_app
 from naezlo.config import Settings
 from naezlo.db import transaction
 from naezlo.live import (
+    CHANNEL,
     CLIENT_ID_HEADER,
     MAX_STREAMS_PER_USER,
     MAX_WAITING_CHANGES,
@@ -63,6 +64,24 @@ def test_a_change_survives_the_notification_payload() -> None:
         Change(ORG, PROJECT, LIST, origin="tab-1"),
     ):
         assert Change.decode(change.encode()) == change
+
+
+@pytest.mark.parametrize("payload", ["", "[]", "{}", '{"o":1,"p":1,"l":1,"c":null}'])
+async def test_a_notification_that_is_not_a_change_is_passed_over(
+    settings: Settings, engine: AsyncEngine, payload: str
+) -> None:
+    hub = Hub()
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    organization_id = uuid.uuid7()
+
+    async with listening(settings.database_url, hub) as ready:
+        await soon(ready.wait())
+        with hub.subscribe(organization_id) as subscription:
+            async with transaction(sessions) as session:
+                await session.execute(select(func.pg_notify(CHANNEL, payload)))
+                await publish(session, organization_id, PROJECT)
+
+            assert await soon(subscription.next_changes()) == [Change(organization_id, PROJECT)]
 
 
 def test_the_subject_of_a_change_is_the_list_or_else_the_project() -> None:
