@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { FakeEventSource, stubEventSource } from '../test/eventSource'
-import { followLiveStream, RETRY_DELAYS_MS } from './stream'
+import { followLiveStream, RETRY_DELAYS_MS, STABLE_MS } from './stream'
 
 const latest = () => FakeEventSource.latest()
 
@@ -69,11 +69,33 @@ test('tries again, less and less often, when the browser gave up', () => {
   latest().open()
   expect(onResume).toHaveBeenCalledTimes(1)
 
-  // A stream that was open again starts over with the shortest wait.
+  // A stream that stayed open starts over with the shortest wait.
+  vi.advanceTimersByTime(STABLE_MS)
   const before = FakeEventSource.made.length
   latest().fail()
   vi.advanceTimersByTime(RETRY_DELAYS_MS[0])
   expect(FakeEventSource.made).toHaveLength(before + 1)
+  stop()
+})
+
+test('a stream that ends right after it opened is tried again less and less often', () => {
+  const { onResume, stop } = follow()
+
+  for (const delay of RETRY_DELAYS_MS) {
+    const before = FakeEventSource.made.length
+    latest().open()
+    vi.advanceTimersByTime(STABLE_MS - 1)
+    const ended = latest()
+    ended.drop()
+    // Not left to the browser, which would open it again within seconds.
+    expect(ended.readyState).toBe(FakeEventSource.CLOSED)
+    vi.advanceTimersByTime(delay - 1)
+    expect(FakeEventSource.made).toHaveLength(before)
+    vi.advanceTimersByTime(1)
+    expect(FakeEventSource.made).toHaveLength(before + 1)
+  }
+  // Everything is fetched again for each one that opened after the first.
+  expect(onResume).toHaveBeenCalledTimes(RETRY_DELAYS_MS.length - 1)
   stop()
 })
 

@@ -14,6 +14,9 @@ export interface LiveStreamHandlers {
 /** How long to wait before the next try after the browser gave up, per failure in a row. */
 export const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000]
 
+/** A stream that ends sooner than this after it opened counts as a failure, not as a stream. */
+export const STABLE_MS = 10_000
+
 /**
  * Follow a stream of server-sent events for as long as the tab is shown; returns what stops it.
  *
@@ -21,6 +24,9 @@ export const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000]
  * server over HTTP/1.1, for a page nobody looks at. A connection that drops is made again by
  * the browser itself. When the browser gives up (any answer that is not a stream, such as an
  * error while the server restarts), it is tried again here, less often after every failure.
+ * The same when a stream ends right after it opened (a server that is stopping, or one that
+ * lost its database): the browser would open it again every few seconds, and every time it
+ * opens everything is fetched again.
  */
 export function followLiveStream(url: string, handlers: LiveStreamHandlers): () => void {
   let source: EventSource | null = null
@@ -32,8 +38,9 @@ export function followLiveStream(url: string, handlers: LiveStreamHandlers): () 
   function connect() {
     const opened = new EventSource(url)
     source = opened
+    let openedAt: number | null = null
     opened.onopen = () => {
-      failures = 0
+      openedAt = Date.now()
       if (missed) {
         missed = false
         handlers.onResume()
@@ -44,12 +51,20 @@ export function followLiveStream(url: string, handlers: LiveStreamHandlers): () 
     }
     opened.onerror = () => {
       missed = true
+      const brief = openedAt !== null && Date.now() - openedAt < STABLE_MS
+      if (openedAt !== null && !brief) {
+        failures = 0
+      }
+      openedAt = null
       // CONNECTING: the browser is trying again by itself. CLOSED: it gave up.
-      if (opened.readyState === EventSource.CLOSED) {
+      const refused = opened.readyState === EventSource.CLOSED
+      if (refused || brief) {
         disconnect()
         const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)]
         failures += 1
         retry = setTimeout(connect, delay)
+      }
+      if (refused) {
         handlers.onRefused()
       }
     }
