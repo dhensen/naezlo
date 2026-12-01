@@ -313,9 +313,12 @@ def ending_on_signal(hub: Hub) -> Generator[None]:
     previous: dict[int, Any] = {}
 
     def handle(signum: int, frame: FrameType | None) -> None:
+        handler = previous[signum]
+        if handler == signal.SIG_IGN:
+            # The process was told to ignore this signal and does not stop.
+            return
         # Not here: a signal handler runs between any two instructions of the event loop.
         loop.call_soon_threadsafe(hub.shut_down)
-        handler = previous[signum]
         if callable(handler):
             handler(signum, frame)
         elif handler == signal.SIG_DFL:

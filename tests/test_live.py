@@ -180,6 +180,20 @@ async def test_a_signal_to_stop_ends_the_streams_and_reaches_the_servers_handler
         signal.signal(signal.SIGTERM, original)
 
 
+async def test_a_signal_that_the_process_ignores_ends_nothing() -> None:
+    hub = Hub()
+    original = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        with ending_on_signal(hub), hub.subscribe(ORG) as subscription:
+            signal.raise_signal(signal.SIGTERM)
+            await asyncio.sleep(0.01)
+            hub.dispatch(Change(ORG, PROJECT))
+
+            assert await soon(subscription.next_changes()) == [Change(ORG, PROJECT)]
+    finally:
+        signal.signal(signal.SIGTERM, original)
+
+
 # --- The stream ---
 
 
