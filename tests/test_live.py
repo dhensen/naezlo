@@ -323,6 +323,30 @@ async def test_someone_who_loses_what_they_saw_is_told_once(
     await stream.aclose()
 
 
+async def test_a_loss_of_access_that_is_seen_before_it_is_announced_is_still_told(
+    app: FastAPI, client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    org_id, project_id, list_id, _ = await ada_list(client)
+    response = await client.post(f"/api/projects/{project_id}/lists", json={"name": "Stays"})
+    staying_id = response.json()["id"]
+    grace_id = await join(db_session, other_client, org_id, project_id, ProjectRole.VIEWER)
+    stream = await open_stream(app, db_session, "grace@example.com", org_id)
+
+    # The list is hidden from her, but the first change she hears of is another one: the
+    # look at what she can see already shows the list gone.
+    await grant_list_role(db_session, list_id, grace_id, ListRole.NONE)
+    app.state.live.dispatch(change(org_id, project_id, staying_id))
+    assert await soon(anext(stream)) == out(project_id, staying_id)
+
+    # Then the change that hid it is announced, and after that it is not hers to know.
+    app.state.live.dispatch(change(org_id, project_id, list_id))
+    assert await soon(anext(stream)) == out(project_id, list_id)
+    app.state.live.dispatch(change(org_id, project_id, list_id))
+    app.state.live.dispatch(change(org_id, project_id, staying_id))
+    assert await soon(anext(stream)) == out(project_id, staying_id)
+    await stream.aclose()
+
+
 async def test_a_deleted_list_is_told(
     app: FastAPI, client: AsyncClient, db_session: AsyncSession
 ) -> None:

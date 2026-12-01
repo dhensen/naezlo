@@ -62,17 +62,22 @@ async def org_events_route(
         visible = await _visible(session_scope, principal)
         # Something to send at once, so the browser knows the stream is open.
         yield ServerSentEvent(comment="open")
+        # What the caller saw and sees no longer, until they are told so (see below).
+        owed: frozenset[uuid.UUID] = frozenset()
         while (changes := await subscription.next_changes()) is not None:
             # A change can give or take access (a grant, a new or a deleted list), so someone
             # is told when they could see its subject before the change or can see it now.
+            # This look can already show a change that is announced only in a later batch: what
+            # went out of sight stays owed until it is told, or the change that hid it would
+            # then find it neither before nor now and be kept from the one it concerns.
             before, visible = visible, await _visible(session_scope, principal)
+            owed = (owed | before) - visible
             told: set[LiveChangeOut] = set()
             for change in changes:
                 out = LiveChangeOut(project_id=change.project_id, list_id=change.list_id)
-                if (
-                    (client is None or change.origin != client)
-                    and change.subject_id in before | visible
-                    and out not in told
-                ):
+                if client is not None and change.origin == client:
+                    continue
+                if change.subject_id in visible | owed and out not in told:
                     told.add(out)
                     yield out
+            owed -= {change.subject_id for change in changes}
