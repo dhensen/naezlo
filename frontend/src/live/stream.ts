@@ -47,7 +47,14 @@ export function followLiveStream(url: string, handlers: LiveStreamHandlers): () 
       }
     }
     opened.onmessage = (event: MessageEvent<string>) => {
-      handlers.onChange(JSON.parse(event.data))
+      let data: unknown
+      try {
+        data = JSON.parse(event.data)
+      } catch {
+        // Not from this server as it is now; nothing to do with it.
+        return
+      }
+      handlers.onChange(data)
     }
     opened.onerror = () => {
       missed = true

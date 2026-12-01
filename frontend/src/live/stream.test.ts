@@ -41,6 +41,17 @@ test('opens the stream and hands on every event', () => {
   stop()
 })
 
+test('passes over an event that is not JSON', () => {
+  const { onChange, stop } = follow()
+  latest().open()
+
+  latest().sendText('not json')
+  latest().send({ project_id: 'p1', list_id: null })
+
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ project_id: 'p1', list_id: null })
+  stop()
+})
+
 test('catches up when the browser has reconnected after a drop', () => {
   const { onResume, stop } = follow()
   latest().open()

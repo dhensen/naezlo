@@ -13,6 +13,15 @@ import { followLiveStream } from './stream'
 /** What the live stream says: this project changed, or this list of it. No data. */
 export type LiveChange = Schemas['LiveChangeOut']
 
+/** Whether an event of the stream is what this version of the page expects. */
+export function isLiveChange(data: unknown): data is LiveChange {
+  if (typeof data !== 'object' || data === null) {
+    return false
+  }
+  const { project_id, list_id } = data as Record<string, unknown>
+  return typeof project_id === 'string' && (list_id === null || typeof list_id === 'string')
+}
+
 /**
  * Fetch again what a change by someone else may have made out of date. Only what a page
  * shows right now is fetched at once; the rest when it is shown again.
@@ -44,7 +53,11 @@ export function useLiveUpdates(organizationId: string | undefined): void {
       return
     }
     return followLiveStream(`/api/orgs/${organizationId}/events?client=${CLIENT_ID}`, {
-      onChange: (data) => applyLiveChange(queryClient, organizationId, data as LiveChange),
+      onChange: (data) => {
+        if (isLiveChange(data)) {
+          applyLiveChange(queryClient, organizationId, data)
+        }
+      },
       // Nobody knows what was missed, so everything is fetched again.
       onResume: () => void queryClient.invalidateQueries(),
       // The user may be signed out, or no longer a member: asking who they are tells, and

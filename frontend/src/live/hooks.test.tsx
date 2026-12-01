@@ -91,6 +91,21 @@ test('a change to the project itself fetches the sidebar and the list again', as
   expect(asked(fetchMock)[ITEMS]).toBe(before[ITEMS] + 1)
 })
 
+test('an event of another shape is passed over', async () => {
+  const { backend, fetchMock, stream } = await openListPage()
+  const before = asked(fetchMock)
+
+  for (const data of [null, 'text', {}, { project_id: 1, list_id: null }, { project_id: WEBSITE.id }]) {
+    stream.send(data)
+  }
+  backend[ITEMS] = json([MILK, BREAD])
+  stream.send({ project_id: WEBSITE.id, list_id: BACKLOG.id })
+
+  expect(await screen.findByText('Bake bread')).toBeVisible()
+  // Taken for a change to the project, one of them would have fetched the sidebar again.
+  expect(asked(fetchMock)[PROJECTS]).toBe(before[PROJECTS])
+})
+
 test('after a time without the stream everything is fetched again', async () => {
   const { backend, fetchMock, stream } = await openListPage()
   const before = asked(fetchMock)

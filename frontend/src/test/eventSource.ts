@@ -41,6 +41,11 @@ export class FakeEventSource {
     this.onmessage?.({ data: JSON.stringify(data) })
   }
 
+  /** The server sent an event with this text, whatever it is. */
+  sendText(data: string) {
+    this.onmessage?.({ data })
+  }
+
   /** The connection dropped; the browser tries again by itself. */
   drop() {
     this.readyState = FakeEventSource.CONNECTING
