@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/instrument-sans/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 
 /*
  * The look of Naezlo, taken from its logo: the blue of the N (`brand`, what is pressed and
@@ -145,6 +146,48 @@
     background-size: 0.9rem;
     padding-right: 1.6rem !important;
   }
+}
+
+/*
+ * The dyslexia-friendly display of a list (`easy-read` on the list page): a typeface with
+ * letters that differ clearly, larger text, more room between letters, words and lines, a
+ * warm background instead of white, and no line through a done item. Not in a layer: these
+ * rules must win from the utility classes of the rows.
+ */
+.easy-read {
+  font-family: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.035em;
+  word-spacing: 0.16em;
+  line-height: 1.7;
+}
+
+.easy-read h1 {
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.easy-read .item-list {
+  background: #fdf8ec;
+}
+
+.easy-read .item-list > li {
+  padding-block: 1.125rem;
+}
+
+.easy-read [data-title] {
+  font-size: 1.25rem;
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+.easy-read .text-xs {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.easy-read .text-sm {
+  font-size: 1.0625rem;
+  line-height: 1.6;
 }
 
 @media (prefers-reduced-motion: reduce) {

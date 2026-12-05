@@ -9,7 +9,15 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.models import Agent, AuditAction, ListMode, PrincipalKind, Project, TodoList
+from naezlo.models import (
+    Agent,
+    AuditAction,
+    ListDisplay,
+    ListMode,
+    PrincipalKind,
+    Project,
+    TodoList,
+)
 from naezlo.permissions import accessible_lists, visible_lists
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
@@ -67,6 +75,7 @@ async def create_list(
     description: str | None,
     mode: ListMode | None = None,
     assignment_required: bool = False,
+    display: ListDisplay = ListDisplay.STANDARD,
 ) -> TodoList:
     """Add a list at the end of the project. Without a `mode` it gets `default_list_mode`."""
     # Two lists created at the same moment must not get the same position.
@@ -80,6 +89,7 @@ async def create_list(
         description=_clean_description(description),
         mode=mode or await default_list_mode(session, project.organization_id),
         assignment_required=assignment_required,
+        display=display,
         position=1 if last is None else last + 1,
         # created_by refers to a user; a list made by an agent has none.
         created_by=principal.id if principal.kind is PrincipalKind.USER else None,
@@ -105,6 +115,7 @@ def _audited_fields(todo_list: TodoList) -> dict[str, object]:
         "description": todo_list.description,
         "mode": todo_list.mode,
         "assignment_required": todo_list.assignment_required,
+        "display": todo_list.display,
     }
 
 
@@ -118,9 +129,10 @@ async def update_list(
     set_description: bool = False,
     mode: ListMode | None = None,
     assignment_required: bool | None = None,
+    display: ListDisplay | None = None,
 ) -> TodoList:
-    """Change the name, the mode and whether assignment is required (when given) and the
-    description (when `set_description`; None clears it)."""
+    """Change the name, the mode, the display and whether assignment is required (when
+    given) and the description (when `set_description`; None clears it)."""
     old = _audited_fields(todo_list)
     if name is not None:
         todo_list.name = name.strip()
@@ -130,6 +142,8 @@ async def update_list(
         todo_list.mode = mode
     if assignment_required is not None:
         todo_list.assignment_required = assignment_required
+    if display is not None:
+        todo_list.display = display
     await session.flush()
     # updated_at is set by the database.
     await session.refresh(todo_list)

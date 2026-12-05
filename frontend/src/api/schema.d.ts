@@ -1208,6 +1208,14 @@ export interface components {
          * @enum {string}
          */
         ListAction: "read" | "change_items" | "edit_list" | "administer";
+        /**
+         * ListDisplay
+         * @description How the list's page shows its items: the usual way, set for easy reading (dyslexia),
+         *     or one item at a time (focus, for people with AD(H)D). It changes nothing about the
+         *     items themselves, and nothing for agents.
+         * @enum {string}
+         */
+        ListDisplay: "standard" | "dyslexia" | "focus";
         /** ListGrantIn */
         ListGrantIn: {
             /**
@@ -1256,6 +1264,8 @@ export interface components {
             assignment_required: boolean;
             /** Description */
             description?: string | null;
+            /** @default standard */
+            display: components["schemas"]["ListDisplay"];
             mode?: components["schemas"]["ListMode"] | null;
             /** Name */
             name: string;
@@ -1281,6 +1291,7 @@ export interface components {
             created_by: string | null;
             /** Description */
             description: string | null;
+            display: components["schemas"]["ListDisplay"];
             /**
              * Id
              * Format: uuid
@@ -1321,6 +1332,7 @@ export interface components {
             assignment_required?: boolean | null;
             /** Description */
             description?: string | null;
+            display?: components["schemas"]["ListDisplay"] | null;
             mode?: components["schemas"]["ListMode"] | null;
             /** Name */
             name?: string | null;

@@ -24,7 +24,7 @@ from naezlo.api.deps import (
 )
 from naezlo.db import SessionDep
 from naezlo.errors import NotFoundError
-from naezlo.models import ListMode, Project, ProjectRole, TodoList
+from naezlo.models import ListDisplay, ListMode, Project, ProjectRole, TodoList
 from naezlo.permissions import ListAccess, ListAction, list_access, list_accesses
 from naezlo.principals import Principal
 from naezlo.services.items import count_items
@@ -45,6 +45,8 @@ class ListIn(BaseModel):
     mode: ListMode | None = None
     # Only the assignee of an item can complete it.
     assignment_required: bool = False
+    # How the list's page shows the items.
+    display: ListDisplay = ListDisplay.STANDARD
 
 
 class ListPatch(BaseModel):
@@ -54,8 +56,9 @@ class ListPatch(BaseModel):
     description: ListDescription | None = None
     mode: ListMode | None = None
     assignment_required: bool | None = None
+    display: ListDisplay | None = None
 
-    @field_validator("name", "mode", "assignment_required")
+    @field_validator("name", "mode", "assignment_required", "display")
     @classmethod
     def _is_not_null(cls, value: object) -> object:
         # Runs only when the field is sent: leaving it out is fine, null is not a value.
@@ -76,6 +79,8 @@ class ListOut(BaseModel):
     mode: ListMode
     # Only the assignee of an item can complete it.
     assignment_required: bool
+    # How the list's page shows the items: as usual, for easy reading, or one at a time.
+    display: ListDisplay
     position: int
     # Items that are not done yet.
     open_item_count: int
@@ -100,6 +105,7 @@ def _list_out(
         description=todo_list.description,
         mode=todo_list.mode,
         assignment_required=todo_list.assignment_required,
+        display=todo_list.display,
         position=todo_list.position,
         open_item_count=open_item_count,
         role=access.role,
@@ -138,6 +144,7 @@ async def create_list_route(
         body.description,
         body.mode,
         body.assignment_required,
+        body.display,
     )
     access = await list_access(session, ctx.principal, todo_list, ctx.project)
     if access is None:
@@ -166,6 +173,7 @@ async def update_list_route(
         set_description="description" in body.model_fields_set,
         mode=body.mode,
         assignment_required=body.assignment_required,
+        display=body.display,
     )
     # A new mode changes what the caller may do from here on.
     access = replace(ctx.access, mode=todo_list.mode)

@@ -96,6 +96,7 @@ async def test_create_returns_the_list(client: AsyncClient, db_session: AsyncSes
         "description",
         "mode",
         "assignment_required",
+        "display",
         "position",
         "open_item_count",
         "role",
@@ -303,6 +304,23 @@ async def test_patch_all_fields_at_once(client: AsyncClient) -> None:
     assert body["position"] == created["position"]
 
 
+async def test_a_list_is_shown_the_standard_way_until_a_display_is_chosen(
+    client: AsyncClient,
+) -> None:
+    _, _, url = await ada_project(client)
+
+    plain = await create(client, url)
+    focused = await create(client, url, name="Homework", display="focus")
+
+    assert plain["display"] == "standard"
+    assert focused["display"] == "focus"
+
+    changed = await client.patch(f"/api/lists/{plain['id']}", json={"display": "dyslexia"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["display"] == "dyslexia"
+    assert changed.json()["mode"] == plain["mode"]
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -311,6 +329,8 @@ async def test_patch_all_fields_at_once(client: AsyncClient) -> None:
         {"name": "x" * 201},
         {"mode": None},
         {"mode": "robots"},
+        {"display": None},
+        {"display": "comic_sans"},
         {"description": "x" * 2001},
     ],
 )

@@ -533,3 +533,9 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   build and answered on the dev server by the plugin in `vite.config.ts`), its icons are files in
   `frontend/public/`. A new icon goes in both. There is no service worker, on purpose (DECISIONS.md,
   "Installable app"); `frontend/e2e/install.spec.ts` asks Chromium whether the app can be installed.
+- List displays: `TodoList.display` / enum `ListDisplay` (`standard | dyslexia | focus`), labels in
+  `frontend/src/lists/displays.ts`. Dyslexia-friendly is the class `easy-read` on the list page (rules in
+  `src/index.css`, outside a layer so they win from the row utilities); focus is `FocusItem`
+  (`src/components/FocusItem.tsx`) in `ItemsSection`, with the normal list behind "Show all items". A display
+  never changes items or their order. Browser spec: `frontend/e2e/display.spec.ts`; with
+  `SCREENSHOT_DIR=<dir>` it also saves a picture of every display at desktop and phone width.

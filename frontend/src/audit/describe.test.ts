@@ -74,6 +74,8 @@ test('changes: the fields of an update with the old and the new value', () => {
 
   const list = auditEvent(BACKLOG, 'list.updated', { name: 'Backlog', changes: { mode: { old: 'human_only', new: 'mixed' } } })
   expect(eventChanges(list)).toEqual([{ field: 'mode', label: 'Mode', old: 'Human only', new: 'Mixed' }])
+  const shown = auditEvent(BACKLOG, 'list.updated', { name: 'Backlog', changes: { display: { old: 'standard', new: 'focus' } } })
+  expect(eventChanges(shown)).toEqual([{ field: 'display', label: 'Display', old: 'Standard', new: 'Focus' }])
 
   const moved = auditEvent(BACKLOG, 'item.moved', { title: 'Buy milk', changes: { position: { old: 3, new: 1 } } })
   expect(eventChanges(moved)).toEqual([{ field: 'position', label: 'Position', old: '3', new: '1' }])

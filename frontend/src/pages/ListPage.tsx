@@ -7,11 +7,13 @@ import { useMe } from '../auth/hooks'
 import { ActivityLog } from '../components/ActivityLog'
 import { Avatar } from '../components/Avatar'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { FocusItem } from '../components/FocusItem'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { addItem, isUnsaved, sameAssignee, useAssignees, useChangeItems, useItems } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
+import { displayInfo } from '../lists/displays'
 import { listAllows, useList } from '../lists/hooks'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import type { Organization } from '../orgs/hooks'
@@ -105,7 +107,11 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const projectIsVisible = projects.data?.some((project) => project.id === current.project_id) ?? false
 
   return (
-    <main className="flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8">
+    <main
+      className={`flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8 ${
+        current.display === 'dyslexia' ? 'easy-read' : ''
+      }`}
+    >
       <header className="flex flex-col gap-1">
         <p className="text-sm font-medium text-ink-500">
           <span className="sr-only">Project: </span>
@@ -126,6 +132,11 @@ function ListView({ organization, listId }: { organization: Organization; listId
           {current.assignment_required && (
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
               Assignment required
+            </span>
+          )}
+          {current.display !== 'standard' && (
+            <span className="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-700">
+              {displayInfo(current.display).label}
             </span>
           )}
           {listAllows(current, 'administer') && (
@@ -172,7 +183,7 @@ const SMALL_TEXT_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-
 const SMALL_DANGER_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-red-300`
 // The bin of a row: quiet until the pointer is on it. At phone width it has the word, in red.
 const ROW_DELETE_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-ink-300 sm:size-8 sm:p-0 sm:text-ink-500 sm:hover:text-red-700`
-const ITEM_LIST = 'divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card'
+const ITEM_LIST = 'item-list divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card'
 
 type Direction = 'up' | 'down'
 
@@ -191,12 +202,24 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
   }
   const [title, setTitle] = useState('')
   const [doneShown, setDoneShown] = useState(false)
+  // The focus display: one item, the others behind "Show all items".
+  const focused = list.display === 'focus'
+  const [allShown, setAllShown] = useState(false)
+  const [skipped, setSkipped] = useState<string[]>([])
+  const allItemsId = useId()
   const addInput = useRef<HTMLInputElement>(null)
   const openList = useRef<HTMLUListElement>(null)
   const doneListId = useId()
 
   const open = items.filter((item) => item.status === 'open')
   const done = items.filter((item) => item.status === 'done')
+
+  // "Not now" puts an item behind the others for this visit only; the list's order stays.
+  const notSkipped = open.filter((item) => !skipped.includes(item.id))
+  const now = focused ? (notSkipped[0] ?? open[0]) : undefined
+  const nowIsMine =
+    now !== undefined && now.assignee !== null && sameAssignee(now.assignee, { kind: 'user', id: userId })
+  const listShown = !focused || allShown
 
   function apply(itemChange: ItemChange) {
     setError(null)
@@ -290,51 +313,86 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
         </p>
       )}
       {items.length > 0 && open.length === 0 && <p className="text-ink-600">Everything is done.</p>}
-      {open.length > 0 && (
-        <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
-          {open.map((item, index) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              canChange={canChange}
-              assignment={assignment}
-              onChange={apply}
-              onMove={(direction) => move(item, direction)}
-              canMoveUp={index > 0}
-              canMoveDown={index < open.length - 1}
-            />
-          ))}
-        </ul>
+      {now !== undefined && (
+        <FocusItem
+          key={now.id}
+          item={now}
+          waiting={open.length - 1}
+          onDone={
+            canChange && !isUnsaved(now) && (!assignment.required || nowIsMine)
+              ? () => apply({ kind: 'update', item: now, patch: { status: 'done' } })
+              : undefined
+          }
+          onPickUp={
+            canChange && !isUnsaved(now) && assignment.required && now.assignee === null && assignment.me !== null
+              ? () => apply({ kind: 'assign', item: now, assignee: assignment.me })
+              : undefined
+          }
+          onSkip={
+            open.length > 1 ? () => setSkipped(notSkipped.length <= 1 ? [] : [...skipped, now.id]) : undefined
+          }
+        />
       )}
-      {done.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            aria-expanded={doneShown}
-            aria-controls={doneListId}
-            className="flex min-h-9 items-center gap-1.5 self-start rounded-lg px-2 py-1 text-sm font-semibold text-ink-700 hover:bg-ink-100 sm:min-h-0"
-            onClick={() => setDoneShown(!doneShown)}
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className={`size-3.5 transition-transform ${doneShown ? 'rotate-90' : ''}`}
-            >
-              <path d="M6 3.5 10.5 8 6 12.5" />
-            </svg>
-            Done ({done.length})
-          </button>
-          {doneShown && (
-            <ul id={doneListId} aria-label="Done items" className={ITEM_LIST}>
-              {done.map((item) => (
-                <ItemRow key={item.id} item={item} canChange={canChange} assignment={assignment} onChange={apply} />
+      {focused && items.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={allShown}
+          aria-controls={allItemsId}
+          className="flex min-h-9 items-center self-center rounded-lg px-3 py-1 text-sm font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-900"
+          onClick={() => setAllShown(!allShown)}
+        >
+          {allShown ? 'Hide the other items' : 'Show all items'}
+        </button>
+      )}
+      {listShown && (
+        <div id={allItemsId} className="contents">
+          {open.length > 0 && (
+            <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
+              {open.map((item, index) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  canChange={canChange}
+                  assignment={assignment}
+                  onChange={apply}
+                  onMove={(direction) => move(item, direction)}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < open.length - 1}
+                />
               ))}
             </ul>
+          )}
+          {done.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                aria-expanded={doneShown}
+                aria-controls={doneListId}
+                className="flex min-h-9 items-center gap-1.5 self-start rounded-lg px-2 py-1 text-sm font-semibold text-ink-700 hover:bg-ink-100 sm:min-h-0"
+                onClick={() => setDoneShown(!doneShown)}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={`size-3.5 transition-transform ${doneShown ? 'rotate-90' : ''}`}
+                >
+                  <path d="M6 3.5 10.5 8 6 12.5" />
+                </svg>
+                Done ({done.length})
+              </button>
+              {doneShown && (
+                <ul id={doneListId} aria-label="Done items" className={ITEM_LIST}>
+                  {done.map((item) => (
+                    <ItemRow key={item.id} item={item} canChange={canChange} assignment={assignment} onChange={apply} />
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
       )}

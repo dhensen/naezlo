@@ -466,3 +466,82 @@ test('a viewer reads who an item is assigned to', async () => {
   expect(rows[1]).not.toHaveTextContent('Assigned to')
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
 })
+
+test('the dyslexia-friendly display keeps the whole list and says what it is', async () => {
+  mockApi(routes({ ...BACKLOG, display: 'dyslexia' }))
+  renderApp(PAGE)
+
+  expect(await openItems()).toBeInTheDocument()
+  expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
+  const main = screen.getByRole('main')
+  expect(main).toHaveClass('easy-read')
+  expect(within(main).getByText('Dyslexia-friendly')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Now' })).not.toBeInTheDocument()
+})
+
+test('the focus display shows one item; "Done" completes it and the next one comes', async () => {
+  const api = routes({ ...BACKLOG, display: 'focus' })
+  const patch = recorded(() => json({ ...MILK, status: 'done' }))
+  api[`PATCH /api/items/${MILK.id}`] = patch.route
+  mockApi(api)
+  renderApp(PAGE)
+
+  const now = await screen.findByRole('region', { name: 'Now' })
+  expect(within(now).getByRole('heading', { name: 'Buy milk' })).toBeInTheDocument()
+  expect(within(now).getByText('2 more after this.')).toBeInTheDocument()
+  // The other items are not on the page until they are asked for.
+  expect(screen.queryByRole('list', { name: 'Open items' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Bake bread')).not.toBeInTheDocument()
+
+  await userEvent.click(within(now).getByRole('button', { name: 'Done: Buy milk' }))
+
+  const next = await screen.findByRole('heading', { name: 'Bake bread' })
+  expect(next).toBeInTheDocument()
+  expect(screen.getByText('Sourdough.')).toBeInTheDocument()
+  expect(screen.getByText('1 more after this.')).toBeInTheDocument()
+  await waitFor(() => expect(patch.bodies).toEqual([{ status: 'done' }]))
+})
+
+test('in the focus display "Not now" goes to the next item and comes round again', async () => {
+  mockApi(routes({ ...BACKLOG, display: 'focus' }))
+  renderApp(PAGE)
+  const shown = () => within(screen.getByRole('region', { name: 'Now' })).getByRole('heading').textContent
+
+  await screen.findByRole('region', { name: 'Now' })
+  expect(shown()).toBe('Buy milk')
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(shown()).toBe('Bake bread')
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(shown()).toBe('Boil eggs')
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(shown()).toBe('Buy milk')
+})
+
+test('in the focus display "Show all items" brings the whole list back', async () => {
+  mockApi(routes({ ...BACKLOG, display: 'focus' }))
+  renderApp(PAGE)
+
+  const toggle = await screen.findByRole('button', { name: 'Show all items' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(toggle)
+
+  expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
+  expect(screen.getByRole('button', { name: 'Done (1)' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Hide the other items' }))
+  expect(screen.queryByRole('list', { name: 'Open items' })).not.toBeInTheDocument()
+})
+
+test('in the focus display an item is picked up first where assignment is required', async () => {
+  const api = routes({ ...STRICT, display: 'focus' })
+  const assign = recorded(() => json({ ...MILK, assignee: ME }))
+  api[`PUT /api/items/${MILK.id}/assignee`] = assign.route
+  mockApi(api)
+  renderApp(PAGE)
+
+  const now = await screen.findByRole('region', { name: 'Now' })
+  expect(within(now).queryByRole('button', { name: 'Done: Buy milk' })).not.toBeInTheDocument()
+  await userEvent.click(await within(now).findByRole('button', { name: 'Pick up Buy milk' }))
+
+  expect(await within(now).findByRole('button', { name: 'Done: Buy milk' })).toBeInTheDocument()
+  expect(within(now).queryByRole('button', { name: 'Pick up Buy milk' })).not.toBeInTheDocument()
+})

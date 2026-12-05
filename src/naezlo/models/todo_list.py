@@ -17,6 +17,16 @@ class ListMode(enum.StrEnum):
     MIXED = "mixed"
 
 
+class ListDisplay(enum.StrEnum):
+    """How the list's page shows its items: the usual way, set for easy reading (dyslexia),
+    or one item at a time (focus, for people with AD(H)D). It changes nothing about the
+    items themselves, and nothing for agents."""
+
+    STANDARD = "standard"
+    DYSLEXIA = "dyslexia"
+    FOCUS = "focus"
+
+
 class TodoList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "todo_lists"
     __table_args__ = (Index("ix_todo_lists_project_id", "project_id"),)
@@ -29,6 +39,11 @@ class TodoList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # is given it) before working on it, so a person and an agent never do the same item.
     assignment_required: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
+    )
+    display: Mapped[ListDisplay] = mapped_column(
+        value_enum(ListDisplay, "list_display"),
+        default=ListDisplay.STANDARD,
+        server_default=ListDisplay.STANDARD.value,
     )
     # Order of the lists within their project, lowest first. Not necessarily gap-free.
     position: Mapped[int] = mapped_column(Integer)

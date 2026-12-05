@@ -97,6 +97,7 @@ export function todoList(
     description: null,
     mode: 'human_only',
     assignment_required: false,
+    display: 'standard',
     position: 1,
     open_item_count: 0,
     role: 'admin',

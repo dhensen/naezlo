@@ -934,6 +934,16 @@
         "title": "ListAction",
         "type": "string"
       },
+      "ListDisplay": {
+        "description": "How the list's page shows its items: the usual way, set for easy reading (dyslexia),\nor one item at a time (focus, for people with AD(H)D). It changes nothing about the\nitems themselves, and nothing for agents.",
+        "enum": [
+          "standard",
+          "dyslexia",
+          "focus"
+        ],
+        "title": "ListDisplay",
+        "type": "string"
+      },
       "ListGrantIn": {
         "properties": {
           "principal_id": {
@@ -1032,6 +1042,10 @@
             ],
             "title": "Description"
           },
+          "display": {
+            "$ref": "#/components/schemas/ListDisplay",
+            "default": "standard"
+          },
           "mode": {
             "anyOf": [
               {
@@ -1106,6 +1120,9 @@
             ],
             "title": "Description"
           },
+          "display": {
+            "$ref": "#/components/schemas/ListDisplay"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1158,6 +1175,7 @@
           "description",
           "mode",
           "assignment_required",
+          "display",
           "position",
           "open_item_count",
           "role",
@@ -1194,6 +1212,16 @@
               }
             ],
             "title": "Description"
+          },
+          "display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mode": {
             "anyOf": [

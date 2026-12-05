@@ -162,11 +162,16 @@ async def test_list_events(client: AsyncClient, db_session: AsyncSession) -> Non
         },
     }
 
-    response = await client.patch(f"/api/lists/{list_id}", json={"mode": "ai_only"})
+    response = await client.patch(
+        f"/api/lists/{list_id}", json={"mode": "ai_only", "display": "focus"}
+    )
     assert response.status_code == 200, response.text
     assert (await last_event(db_session)).details == {
         "name": "Go live",
-        "changes": {"mode": {"old": "mixed", "new": "ai_only"}},
+        "changes": {
+            "mode": {"old": "mixed", "new": "ai_only"},
+            "display": {"old": "standard", "new": "focus"},
+        },
     }
 
     response = await client.delete(f"/api/lists/{list_id}")
