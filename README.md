@@ -21,6 +21,7 @@ This is a todolist app. Will be built in public.
 - Auditlog per project, per list
 - Live updates: what someone else or an agent changes shows in every open tab without a reload
 - User interface, Oauth login (at least Google)
+- Installable on a phone's home screen (Android: Chrome menu, "Add to Home screen")
 
 # Out of scope for v1
 

@@ -529,3 +529,7 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   bar, `decorative` next to a text that says the name). Its images in `frontend/src/assets/` (`logo.png`,
   `logo-mark.png`, `favicon.png`) are cut from `assets/naezlo-logo.png`, the original; its name is its
   `alt`, from `APP_NAME`.
+- Installing on a phone: the web app manifest is `webManifest()` in `frontend/src/manifest.ts` (written to the
+  build and answered on the dev server by the plugin in `vite.config.ts`), its icons are files in
+  `frontend/public/`. A new icon goes in both. There is no service worker, on purpose (DECISIONS.md,
+  "Installable app"); `frontend/e2e/install.spec.ts` asks Chromium whether the app can be installed.

@@ -21,6 +21,7 @@ def dist(tmp_path: Path) -> Path:
     (dist / "index.html").write_text(INDEX_HTML)
     (dist / "assets" / "index-abc123.js").write_text(SCRIPT)
     (dist / "robots.txt").write_text("User-agent: *\n")
+    (dist / "manifest.webmanifest").write_text('{"name": "App"}')
     # Next to the build, not in it: must never be served.
     (tmp_path / "secret.txt").write_text("secret")
     return dist
@@ -63,6 +64,15 @@ async def test_other_files_of_the_build_are_served(client: AsyncClient) -> None:
     assert response.status_code == 200
     assert response.text == "User-agent: *\n"
     assert response.headers["cache-control"] == "no-cache"
+
+
+async def test_the_web_app_manifest_is_served_as_a_manifest(client: AsyncClient) -> None:
+    response = await client.get("/manifest.webmanifest")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/manifest+json"
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.json() == {"name": "App"}
 
 
 async def test_missing_asset_is_404_not_html(client: AsyncClient) -> None:
