@@ -537,10 +537,11 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `ListDisplayChoice` (`models/list_display.py`, one row per user and list, none for standard),
   `services/list_displays.py` (`list_displays`, `list_display`, `set_list_display`; no audit event, nothing
   live). `ListOut.display` is the caller's choice; `PUT /api/lists/{id}/display` sets it (reading the list is
-  enough). UI: `DisplayChoice` in the list page's header, `useSetListDisplay` (`src/lists/hooks.ts`), labels in
+  enough). UI: `ListMenu` (the "⋯" button "List options") in the list page's header, `useSetListDisplay` (`src/lists/hooks.ts`), labels in
   `frontend/src/lists/displays.ts`. Dyslexia-friendly is the class `easy-read` on the list page (rules in
   `src/index.css`, outside a layer, aimed only at the reading text marked `data-title` / `data-notes`, never
   at a `text-*` class, which would also beat its `sm:` variant); focus is `FocusItem`
-  (`src/components/FocusItem.tsx`) in `ItemsSection`, with the normal list behind "Show all items". A display
+  (`src/components/FocusItem.tsx`) in `ItemsSection` on a bare page (`useBarePage` from
+  `src/components/barePage.ts` drops the top bar and sidebar), with the whole page behind "Show all items". A display
   never changes items or their order. Browser spec: `frontend/e2e/display.spec.ts`; with
   `SCREENSHOT_DIR=<dir>` it also saves a picture of every display at desktop and phone width.

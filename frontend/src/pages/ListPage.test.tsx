@@ -54,6 +54,15 @@ async function openItems() {
   return screen.findByRole('list', { name: 'Open items' })
 }
 
+/** Opens the page's "⋯" menu and gives the radio of a display in it. */
+async function displayOption(name: string) {
+  const button = await screen.findByRole('button', { name: 'List options' })
+  if (button.getAttribute('aria-expanded') !== 'true') {
+    await userEvent.click(button)
+  }
+  return screen.getByRole('radio', { name })
+}
+
 /** A route that records the JSON bodies it gets and answers with `answer`. */
 function recorded(answer: (body: never) => Response) {
   const bodies: unknown[] = []
@@ -464,8 +473,8 @@ test('a viewer reads who an item is assigned to', async () => {
   const rows = within(await openItems()).getAllByRole('listitem')
   expect(rows[0]).toHaveTextContent('Assigned to Claude (agent)')
   expect(rows[1]).not.toHaveTextContent('Assigned to')
-  // Only the display can be chosen: no assignee picker.
-  expect(screen.getAllByRole('combobox')).toEqual([screen.getByRole('combobox', { name: 'Display' })])
+  // No assignee picker; the display is in the menu.
+  expect(screen.queryAllByRole('combobox')).toEqual([])
 })
 
 test('the dyslexia-friendly display keeps the whole list and says what it is', async () => {
@@ -475,7 +484,7 @@ test('the dyslexia-friendly display keeps the whole list and says what it is', a
   expect(await openItems()).toBeInTheDocument()
   expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
   expect(screen.getByRole('main')).toHaveClass('easy-read')
-  expect(screen.getByRole('combobox', { name: 'Display' })).toHaveValue('dyslexia')
+  expect(await displayOption('Dyslexia-friendly')).toBeChecked()
   expect(screen.queryByRole('region', { name: 'Now' })).not.toBeInTheDocument()
 })
 
@@ -492,6 +501,18 @@ test('the focus display shows one item; "Done" completes it and the next one com
   // The other items are not on the page until they are asked for.
   expect(screen.queryByRole('list', { name: 'Open items' })).not.toBeInTheDocument()
   expect(screen.queryByText('Bake bread')).not.toBeInTheDocument()
+  // Nor is anything else: only the list's name, its menu and the card.
+  expect(screen.getByRole('heading', { level: 1, name: 'Backlog' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'List options' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Account:/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Website' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Mixed')).not.toBeInTheDocument()
+  expect(screen.queryByText('Everything else.')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Add an item' })).not.toBeInTheDocument()
+  expect(screen.queryByText(/of 4 done/)).not.toBeInTheDocument()
 
   await userEvent.click(within(now).getByRole('button', { name: 'Done: Buy milk' }))
 
@@ -517,7 +538,7 @@ test('in the focus display "Not now" goes to the next item and comes round again
   expect(shown()).toBe('Buy milk')
 })
 
-test('in the focus display "Show all items" brings the whole list back', async () => {
+test('in the focus display "Show all items" brings the whole list and the page around it back', async () => {
   mockApi(routes({ ...BACKLOG, display: 'focus' }))
   renderApp(PAGE)
 
@@ -527,8 +548,17 @@ test('in the focus display "Show all items" brings the whole list back', async (
 
   expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
   expect(screen.getByRole('button', { name: 'Done (1)' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: 'Projects' })).toBeInTheDocument()
+  expect(screen.getByRole('tablist', { name: 'Views of this list' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Add an item' })).toBeInTheDocument()
+  expect(toggle).toHaveFocus()
+
   await userEvent.click(screen.getByRole('button', { name: 'Hide the other items' }))
   expect(screen.queryByRole('list', { name: 'Open items' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Account:/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Now' })).toBeInTheDocument()
 })
 
 test('in the focus display an item is picked up first where assignment is required', async () => {
@@ -554,18 +584,33 @@ test('everyone who can read the list chooses its display for themselves, on the 
   mockApi(api)
   renderApp(PAGE)
 
-  const display = await screen.findByRole('combobox', { name: 'Display' })
-  expect(display).toHaveValue('standard')
-  expect(display).toHaveAccessibleDescription(/Only you see this choice/)
-  await userEvent.selectOptions(display, 'Focus')
+  // The display is behind the "⋯" menu, not on the page itself.
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  expect(await displayOption('Standard')).toBeChecked()
+  expect(screen.getByRole('group', { name: 'Display' })).toHaveTextContent('Only you see this choice.')
+  const focus = screen.getByRole('radio', { name: 'Focus' })
+  expect(focus).toHaveAccessibleDescription(/One item at a time/)
+  await userEvent.click(focus)
 
   expect(await screen.findByRole('region', { name: 'Now' })).toBeInTheDocument()
-  expect(display).toHaveAccessibleDescription(/One item at a time/)
+  // The menu closed; the page is bare, but the menu is still there to change it back.
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   await waitFor(() => expect(put.bodies).toEqual([{ display: 'focus' }]))
 
-  await userEvent.selectOptions(display, 'Dyslexia-friendly')
+  await userEvent.click(await displayOption('Dyslexia-friendly'))
   expect(screen.getByRole('main')).toHaveClass('easy-read')
   expect(screen.queryByRole('region', { name: 'Now' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
+})
+
+test('the "⋯" menu closes with Escape', async () => {
+  mockApi(routes())
+  renderApp(PAGE)
+
+  await displayOption('Standard')
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'List options' })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('a display that cannot be saved goes back', async () => {
@@ -574,11 +619,11 @@ test('a display that cannot be saved goes back', async () => {
   mockApi(api)
   renderApp(PAGE)
 
-  const display = await screen.findByRole('combobox', { name: 'Display' })
-  await userEvent.selectOptions(display, 'Focus')
+  await userEvent.click(await displayOption('Focus'))
 
-  await waitFor(() => expect(display).toHaveValue('standard'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('The display could not be saved.')
   expect(screen.queryByRole('region', { name: 'Now' })).not.toBeInTheDocument()
+  expect(await displayOption('Standard')).toBeChecked()
 })
 
 test('in the focus display "Not now" moves on, also when the item it comes back to was put off before', async () => {
@@ -624,7 +669,7 @@ test('in the focus display the keyboard stays with the item that comes next', as
   await waitFor(() => expect(screen.getByText('Everything is done.')).toHaveFocus())
 })
 
-test('in the focus display an added item is said to be added, at the end of the list', async () => {
+test('in the focus display adding an item is behind "Show all items"', async () => {
   const api = routes({ ...BACKLOG, display: 'focus' })
   api[`POST /api/lists/${BACKLOG.id}/items`] = recorded((body: { title: string }) =>
     json(item(BACKLOG, 'i9', body.title, { position: 5 }), 201),
@@ -632,12 +677,62 @@ test('in the focus display an added item is said to be added, at the end of the 
   mockApi(api)
   renderApp(PAGE)
   await screen.findByRole('region', { name: 'Now' })
+  expect(screen.queryByRole('textbox', { name: 'Add an item' })).not.toBeInTheDocument()
 
+  await userEvent.click(screen.getByRole('button', { name: 'Show all items' }))
   await userEvent.type(screen.getByRole('textbox', { name: 'Add an item' }), 'Walk the dog{Enter}')
 
-  expect(await screen.findByText('Added “Walk the dog” at the end of the list.')).toBeInTheDocument()
+  await waitFor(() => expect(titles()).toContain('Walk the dog'))
   expect(within(screen.getByRole('region', { name: 'Now' })).getByRole('heading')).toHaveTextContent('Buy milk')
+})
+
+test('in the focus display an empty list can still get its first item', async () => {
+  mockApi(routes({ ...BACKLOG, display: 'focus' }, []))
+  renderApp(PAGE)
+
+  expect(await screen.findByText('This list has no items yet.')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Add an item' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Show all items' }))
-  expect(screen.queryByText(/at the end of the list/)).not.toBeInTheDocument()
-  expect(titles()).toContain('Walk the dog')
+  expect(screen.getByRole('textbox', { name: 'Add an item' })).toBeInTheDocument()
+})
+
+test('the arrow keys go through the displays without closing the menu', async () => {
+  const api = routes()
+  const put = recorded((body: { display: string }) => json(body))
+  api[`PUT /api/lists/${BACKLOG.id}/display`] = put.route
+  mockApi(api)
+  renderApp(PAGE)
+
+  ;(await displayOption('Standard')).focus()
+  await userEvent.keyboard('{ArrowDown}')
+  expect(screen.getByRole('radio', { name: 'Dyslexia-friendly' })).toBeChecked()
+  await userEvent.keyboard('{ArrowDown}')
+  expect(screen.getByRole('radio', { name: 'Focus' })).toBeChecked()
+  expect(screen.getByRole('radio', { name: 'Focus' })).toHaveFocus()
+  expect(await screen.findByRole('region', { name: 'Now' })).toBeInTheDocument()
+  await waitFor(() => expect(put.bodies).toEqual([{ display: 'dyslexia' }, { display: 'focus' }]))
+
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+})
+
+test('"Show all items" shows the items, also when the address still names the Activity tab', async () => {
+  mockApi(routes({ ...BACKLOG, display: 'focus' }))
+  renderApp(`${PAGE}?tab=activity`)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Show all items' }))
+  expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
+  expect(screen.getByRole('tab', { name: 'Items' })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByTestId('location')).not.toHaveTextContent('tab=activity')
+})
+
+test('"List not found" keeps the app around it, also for a list in the focus display', async () => {
+  const other = todoList(project(BETA, '0190a000-0000-7000-8000-0000000000b2', 'Elsewhere'), BACKLOG.id, 'Secret', {
+    display: 'focus',
+  })
+  mockApi(routes(other))
+  renderApp(PAGE)
+
+  expect(await screen.findByRole('heading', { name: 'List not found' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
 })

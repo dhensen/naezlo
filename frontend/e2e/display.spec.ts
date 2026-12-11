@@ -39,6 +39,12 @@ async function openList(page: Page, display: string) {
   return { organization, projectId, listId }
 }
 
+/** Chooses a display in the page's "⋯" menu. */
+async function chooseDisplay(page: Page, name: string) {
+  await page.getByRole('button', { name: 'List options' }).click()
+  await page.getByRole('radio', { name }).click()
+}
+
 /** Keeps a picture of the page when SCREENSHOT_DIR is set (to look at a display by hand). */
 async function picture(page: Page, name: string) {
   const directory = process.env.SCREENSHOT_DIR
@@ -91,13 +97,18 @@ for (const viewport of [
       await expect(now.getByText('4 more after this.')).toBeVisible()
       await expect(page.getByRole('list', { name: 'Open items' })).toBeHidden()
       await expect(page.getByText(ITEMS[1])).toBeHidden()
+      // Nothing around the item: no top bar, sidebar, tabs, add field or progress.
+      await expect(page.getByRole('button', { name: /^Account:/ })).toBeHidden()
+      await expect(page.getByRole('navigation', { name: 'Projects' })).toBeHidden()
+      await expect(page.getByRole('tablist')).toBeHidden()
+      await expect(page.getByLabel('Add an item')).toBeHidden()
+      await expect(page.getByText('1 of 6 done')).toBeHidden()
       await picture(page, '3-focus')
 
       const saved = page.waitForResponse((response) => response.request().method() === 'PATCH')
       await now.getByRole('button', { name: `Done: ${ITEMS[0]}` }).click()
       expect((await saved).ok()).toBe(true)
       await expect(now.getByRole('heading', { name: ITEMS[1] })).toBeVisible()
-      await expect(page.getByText('2 of 6 done')).toBeVisible()
 
       await now.getByRole('button', { name: 'Not now' }).click()
       await expect(now.getByRole('heading', { name: ITEMS[2] })).toBeVisible()
@@ -107,6 +118,8 @@ for (const viewport of [
       const rows = page.getByRole('list', { name: 'Open items' }).getByRole('listitem')
       await expect(rows).toHaveCount(ITEMS.length - 1)
       await expect(rows.first()).toContainText(ITEMS[1])
+      await expect(page.getByText('2 of 6 done')).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Account:/ })).toBeVisible()
       await picture(page, '4-focus-all-items')
 
       // Done is done for everyone: it survives a reload.
@@ -120,10 +133,10 @@ test('each person chooses the display of a list on its page; it stays theirs', a
   await signIn(page)
   const { organization, projectId, listId } = await openList(page, 'standard')
 
-  const display = page.getByRole('combobox', { name: 'Display' })
-  await expect(display).toHaveValue('standard')
+  // The display is behind the page's "⋯" menu.
+  await expect(page.getByRole('radio')).toHaveCount(0)
   const saved = page.waitForResponse((response) => response.url().endsWith('/display'))
-  await display.selectOption('Focus')
+  await chooseDisplay(page, 'Focus')
   expect((await saved).ok()).toBe(true)
   await expect(page.getByRole('region', { name: 'Now' })).toBeVisible()
   await picture(page, '5-choice')
@@ -131,7 +144,9 @@ test('each person chooses the display of a list on its page; it stays theirs', a
   // The choice is kept for the next visit.
   await page.reload()
   await expect(page.getByRole('region', { name: 'Now' })).toBeVisible()
-  await expect(display).toHaveValue('focus')
+  await page.getByRole('button', { name: 'List options' }).click()
+  await expect(page.getByRole('radio', { name: 'Focus' })).toBeChecked()
+  await page.keyboard.press('Escape')
 
   // A second person, who may only read the list, still gets the standard display, and can
   // choose their own.
@@ -150,7 +165,7 @@ test('each person chooses the display of a list on its page; it stays theirs', a
   await guestPage.goto(`/o/${organization.slug}/l/${listId}`)
   await expect(guestPage.getByRole('list', { name: 'Open items' })).toBeVisible()
   await expect(guestPage.getByRole('region', { name: 'Now' })).toBeHidden()
-  await guestPage.getByRole('combobox', { name: 'Display' }).selectOption('Dyslexia-friendly')
+  await chooseDisplay(guestPage, 'Dyslexia-friendly')
   await expect(guestPage.getByRole('main')).toHaveClass(/easy-read/)
   await context.close()
 

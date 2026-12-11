@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
@@ -6,15 +6,17 @@ import { ApiError } from '../api/client'
 import { useMe } from '../auth/hooks'
 import { ActivityLog } from '../components/ActivityLog'
 import { Avatar } from '../components/Avatar'
+import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { FocusItem } from '../components/FocusItem'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
+import { useDismiss } from '../components/useDismiss'
 import { addItem, isUnsaved, sameAssignee, useAssignees, useChangeItems, useItems } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
-import { DISPLAYS, displayInfo } from '../lists/displays'
-import type { ListDisplay } from '../lists/displays'
+import { DISPLAYS } from '../lists/displays'
+import type { DisplayInfo, ListDisplay } from '../lists/displays'
 import { listAllows, useList, useSetListDisplay } from '../lists/hooks'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import type { Organization } from '../orgs/hooks'
@@ -28,7 +30,9 @@ const LIST_TABS = [
 
 /**
  * A list (`/o/:orgSlug/l/:listId`): its name, mode, project and items. Its admins also get
- * the "Activity" tab with the audit log (`?tab=activity`).
+ * the "Activity" tab with the audit log (`?tab=activity`). In the focus display the page is
+ * bare: the list's name, its menu and the one item, without the app around it, until the user
+ * asks for all items.
  */
 export function ListPage() {
   const { organization } = useCurrentOrganization()
@@ -46,11 +50,16 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const projects = useProjects(organization.id)
   const [sharing, setSharing] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
+  // In the focus display: whether the user asked for the whole list (and the page around it).
+  const [allShown, setAllShown] = useState(false)
 
   const notFound =
     (list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 422)) ||
     // A list of another organization does not belong under this one's address.
     (list.data !== undefined && list.data.organization_id !== organization.id)
+  // "List not found" keeps the app around it (also when a list that was open is deleted).
+  const bare = list.data?.display === 'focus' && !notFound && !allShown
+  useBarePage(bare)
   if (notFound) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
@@ -79,17 +88,17 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const canChange = listAllows(current, 'change_items')
   // The audit log is for the list's admins; everyone else has no tabs at all.
   const canAdminister = listAllows(current, 'administer')
-  const tab = canAdminister && searchParams.get('tab') === 'activity' ? 'activity' : 'items'
+  const tab = canAdminister && !bare && searchParams.get('tab') === 'activity' ? 'activity' : 'items'
   const itemsView = (
     <>
-      {!canChange && (
+      {!canChange && !bare && (
         <p role="note" className="rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-sm text-ink-700">
           {current.mode === 'ai_only'
             ? 'AI agents manage this list. You can read it, but not change its items.'
             : 'You can read this list, but not change its items.'}
         </p>
       )}
-      {canChange && current.assignment_required && (
+      {canChange && current.assignment_required && !bare && (
         <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Only the assignee can complete an item in this list. Pick an item up before you start on it, so nobody else
           does the same work.
@@ -101,7 +110,21 @@ function ListView({ organization, listId }: { organization: Organization; listId
         </p>
       )}
       <ErrorMessage error={items.error} />
-      {items.data && <ItemsSection list={current} items={items.data} canChange={canChange} />}
+      {items.data && (
+        <ItemsSection
+          list={current}
+          items={items.data}
+          canChange={canChange}
+          allShown={allShown}
+          onShowAll={(shown) => {
+            setAllShown(shown)
+            // "Show all items" is about the items: not the Activity tab the address may still name.
+            if (shown && searchParams.has('tab')) {
+              setSearchParams({}, { replace: true })
+            }
+          }}
+        />
+      )}
     </>
   )
   // Someone with a grant on the list alone cannot open the project: no link for them.
@@ -114,30 +137,31 @@ function ListView({ organization, listId }: { organization: Organization; listId
       }`}
     >
       <header className="flex flex-col gap-1">
-        <p className="text-sm font-medium text-ink-500">
-          <span className="sr-only">Project: </span>
-          {projectIsVisible ? (
-            <Link
-              to={projectPath(organization.slug, current.project_id)}
-              className="underline decoration-ink-300 underline-offset-4 hover:text-ink-900 hover:decoration-ink-500"
-            >
-              {current.project_name}
-            </Link>
-          ) : (
-            current.project_name
-          )}
-        </p>
+        {!bare && (
+          <p className="text-sm font-medium text-ink-500">
+            <span className="sr-only">Project: </span>
+            {projectIsVisible ? (
+              <Link
+                to={projectPath(organization.slug, current.project_id)}
+                className="underline decoration-ink-300 underline-offset-4 hover:text-ink-900 hover:decoration-ink-500"
+              >
+                {current.project_name}
+              </Link>
+            ) : (
+              current.project_name
+            )}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">{current.name}</h1>
-          <ModeBadge mode={current.mode} />
-          {current.assignment_required && (
+          {!bare && <ModeBadge mode={current.mode} />}
+          {current.assignment_required && !bare && (
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
               Assignment required
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
-            <DisplayChoice list={current} />
-            {listAllows(current, 'administer') && (
+            {canAdminister && !bare && (
               <button
                 type="button"
                 className="min-h-9 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
@@ -146,20 +170,23 @@ function ListView({ organization, listId }: { organization: Organization; listId
                 Share
               </button>
             )}
+            <ListMenu list={current} onDisplayChosen={() => setAllShown(false)} />
           </div>
         </div>
-        {current.description !== null && (
+        {current.description !== null && !bare && (
           <p className="break-words whitespace-pre-line text-ink-600">{current.description}</p>
         )}
       </header>
       {canAdminister ? (
         <>
-          <Tabs
-            label="Views of this list"
-            tabs={LIST_TABS}
-            selected={tab}
-            onSelect={(id) => setSearchParams(id === 'items' ? {} : { tab: id }, { replace: true })}
-          />
+          {!bare && (
+            <Tabs
+              label="Views of this list"
+              tabs={LIST_TABS}
+              selected={tab}
+              onSelect={(id) => setSearchParams(id === 'items' ? {} : { tab: id }, { replace: true })}
+            />
+          )}
           <TabPanel tab={tab} className="flex flex-col gap-5">
             {tab === 'activity' ? <ActivityLog scope={{ kind: 'list', id: current.id }} /> : itemsView}
           </TabPanel>
@@ -180,37 +207,113 @@ const SMALL_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-mediu
 // The same with words in it, which need their room.
 const SMALL_TEXT_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900`
 /**
- * How the list's page is shown to the user: their own choice, which nobody else sees. Shown
- * to everyone who can read the list, readers included.
+ * The "⋯" menu of the list's page. It holds the display: how the page is shown to the user,
+ * their own choice, which nobody else sees. Everyone who can read the list gets it, readers
+ * included, also on the bare page of the focus display (it is the way back out).
  */
-function DisplayChoice({ list }: { list: TodoList }) {
-  const id = useId()
+function ListMenu({ list, onDisplayChosen }: { list: TodoList; onDisplayChosen: () => void }) {
+  const [open, setOpen] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+  const menuId = useId()
   const setDisplay = useSetListDisplay(list)
-  const info = displayInfo(list.display)
+  useDismiss(
+    menu,
+    open,
+    useCallback(() => setOpen(false), []),
+  )
+
+  // Arrow keys in the radio group check the next display: that one is saved, but the menu stays
+  // open so a keyboard user can go on to the one they want (Escape or Tab closes it).
+  const byArrowKey = useRef(false)
+
+  function choose(display: ListDisplay) {
+    if (!byArrowKey.current) {
+      setOpen(false)
+    }
+    byArrowKey.current = false
+    onDisplayChosen()
+    setDisplay.mutate(display)
+  }
+
   return (
-    <>
-      <label htmlFor={id} className="text-sm text-ink-500">
-        Display
-      </label>
-      <select
-        id={id}
-        value={list.display}
-        title={info.explanation}
-        aria-describedby={`${id}-explanation`}
-        onChange={(event) => setDisplay.mutate(event.target.value as ListDisplay)}
-        className="select min-h-9 rounded-lg border border-ink-300 bg-white py-1 pr-8 pl-2 text-sm text-ink-800 sm:min-h-0"
+    <div ref={menu} className="relative">
+      <button
+        type="button"
+        aria-label="List options"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+        className={`flex size-9 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900 ${
+          open ? 'bg-ink-100 text-ink-900' : ''
+        }`}
+        onClick={() => setOpen((value) => !value)}
       >
-        {DISPLAYS.map((option) => (
-          <option key={option.display} value={option.display}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <span id={`${id}-explanation`} className="sr-only">
-        {info.explanation} Only you see this choice.
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="size-5">
+          <circle cx="3" cy="8" r="1.4" />
+          <circle cx="8" cy="8" r="1.4" />
+          <circle cx="13" cy="8" r="1.4" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          className="absolute right-0 z-10 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-ink-200 bg-white p-2 shadow-float"
+        >
+          <fieldset
+            className="flex flex-col gap-0.5"
+            onKeyDown={(event) => {
+              byArrowKey.current = event.key.startsWith('Arrow')
+            }}
+            onPointerDown={() => {
+              byArrowKey.current = false
+            }}
+          >
+            <legend className="px-2 pt-1 pb-1.5 text-sm font-semibold text-ink-900">Display</legend>
+            {DISPLAYS.map((option) => (
+              <DisplayOption
+                key={option.display}
+                option={option}
+                checked={option.display === list.display}
+                onChoose={() => choose(option.display)}
+              />
+            ))}
+            <p className="px-2 pt-1.5 pb-1 text-xs text-ink-500">Only you see this choice.</p>
+          </fieldset>
+        </div>
+      )}
+      {setDisplay.error && (
+        <span className="sr-only" role="alert">
+          The display could not be saved.
+        </span>
+      )}
+    </div>
+  )
+}
+
+function DisplayOption({ option, checked, onChoose }: { option: DisplayInfo; checked: boolean; onChoose: () => void }) {
+  const id = useId()
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-ink-50 ${checked ? 'bg-brand-50/60' : ''}`}
+    >
+      <input
+        type="radio"
+        name="list-display"
+        checked={checked}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-explanation`}
+        onChange={onChoose}
+        className="mt-1 accent-brand-600"
+      />
+      <span className="flex flex-col gap-0.5">
+        <span id={`${id}-label`} className="text-sm font-medium text-ink-900">
+          {option.label}
+        </span>
+        <span id={`${id}-explanation`} className="text-xs text-ink-500">
+          {option.explanation}
+        </span>
       </span>
-      {setDisplay.error && <span className="sr-only" role="alert">The display could not be saved.</span>}
-    </>
+    </label>
   )
 }
 
@@ -221,7 +324,16 @@ const ITEM_LIST = 'item-list divide-y divide-ink-200 rounded-xl border border-in
 
 type Direction = 'up' | 'down'
 
-function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[]; canChange: boolean }) {
+interface ItemsSectionProps {
+  list: TodoList
+  items: Item[]
+  canChange: boolean
+  /** In the focus display: whether the whole list is shown below the card. */
+  allShown: boolean
+  onShowAll: (shown: boolean) => void
+}
+
+function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSectionProps) {
   const me = useMe()
   const [error, setError] = useState<unknown>(null)
   const userId = me.data?.user.id ?? ''
@@ -236,12 +348,9 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
   }
   const [title, setTitle] = useState('')
   const [doneShown, setDoneShown] = useState(false)
-  // The focus display: one item, the others behind "Show all items".
+  // The focus display: one item, the others (and adding one) behind "Show all items".
   const focused = list.display === 'focus'
-  const [allShown, setAllShown] = useState(false)
   const [skipped, setSkipped] = useState<string[]>([])
-  // What was added while the list is out of sight, said where the user is looking.
-  const [added, setAdded] = useState<string | null>(null)
   // After "Done" or "Not now" the keyboard focus goes to the next item (or to "Everything is
   // done."), so it is not lost with the button that was pressed.
   const focusNext = useRef(false)
@@ -279,7 +388,6 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
   /** A press on the card: the change, then the keyboard focus to what comes next. */
   function onCard(action: () => void) {
     return () => {
-      setAdded(null)
       focusNext.current = true
       action()
     }
@@ -295,9 +403,6 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
     if (title.trim() !== '') {
       apply(addItem(list.id, title))
       setTitle('')
-      if (focused && !allShown) {
-        setAdded(title.trim())
-      }
     }
     // Also after a click on "Add": ready for the next one.
     addInput.current?.focus()
@@ -334,7 +439,7 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
 
   return (
     <section aria-label="Items" className="flex flex-col gap-4">
-      {canChange && (
+      {canChange && listShown && (
         <form onSubmit={add} className="flex gap-2">
           <input
             ref={addInput}
@@ -366,7 +471,7 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
           This list has no items yet.
         </p>
       )}
-      {items.length > 0 && (
+      {items.length > 0 && listShown && (
         <p className="flex items-center gap-3 text-sm text-ink-600">
           <span className="tabular-nums">
             {done.length} of {items.length} done
@@ -377,11 +482,6 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
               style={{ width: `${(done.length / items.length) * 100}%` }}
             />
           </span>
-        </p>
-      )}
-      {focused && (
-        <p aria-live="polite" className={added === null ? 'sr-only' : 'text-sm text-ink-600'}>
-          {added !== null && `Added “${added}” at the end of the list.`}
         </p>
       )}
       {items.length > 0 && open.length === 0 && (
@@ -408,16 +508,14 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
           onSkip={open.length > 1 ? onCard(() => skip(now)) : undefined}
         />
       )}
-      {focused && items.length > 0 && (
+      {/* Also for an empty list: the add field is behind it. */}
+      {focused && (
         <button
           type="button"
           aria-expanded={allShown}
           aria-controls={allItemsId}
           className="flex min-h-9 items-center self-center rounded-lg px-3 py-1 text-sm font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-900"
-          onClick={() => {
-            setAdded(null)
-            setAllShown(!allShown)
-          }}
+          onClick={() => onShowAll(!allShown)}
         >
           {allShown ? 'Hide the other items' : 'Show all items'}
         </button>
