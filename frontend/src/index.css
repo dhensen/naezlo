@@ -137,6 +137,17 @@
     opacity: 0.5;
   }
 
+  /*
+   * A secondary control (`reveal`) that shows when the pointer is on its row (`reveal-group`)
+   * or the keyboard is in it, like the "+" of the sidebar's projects. Only where there is a
+   * mouse: a touch screen has no hover, so there it is always shown.
+   */
+  @media (hover: hover) and (pointer: fine) {
+    .reveal-group:not(:hover, :focus-within) .reveal {
+      opacity: 0;
+    }
+  }
+
   /* A select without the browser's own arrow: ours is drawn in the background. */
   .select {
     appearance: none;

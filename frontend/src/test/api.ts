@@ -77,6 +77,7 @@ export function project(
     updated_at: '2026-11-01T10:00:00Z',
     role: 'admin',
     default_list_mode: 'human_only',
+    open_item_count: 0,
     ...overrides,
   }
 }

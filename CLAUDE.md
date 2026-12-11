@@ -513,6 +513,13 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - The organization start page (`OrganizationPage.tsx`) lists the projects in `<main>` as well as the
   sidebar: in a test of a page under `/o/:orgSlug`, find a project link `within` the navigation
   "Projects". Its button is "Create a project", so "New project" stays the sidebar's.
+- The sidebar's "Projects" heading row has "New project" (+) and "Hide projects" / "Show projects"; with a
+  mouse they show on hover (`reveal-group` / `reveal` in `src/index.css`), on touch always. A secondary
+  control that should only show on hover uses these classes, never a bare `opacity-0 group-hover:...`.
+  `ProjectOut.open_item_count` is shown next to a project as the link's description, not its name; anything
+  that changes open items fetches `projectsKey(orgId)` again. Each project has its lists under it
+  (`SidebarProject`, on `useProjectLists`), so a list's name is on the page twice: find a list link `within`
+  `main` or the navigation "Projects", in vitest and in Playwright.
 - Look and feel: the tokens are in `frontend/src/index.css` (`@theme`): `ink-*` (text, lines, surfaces; there is
   no `slate`), `brand-*` (the blue of the logo: primary buttons, the selected tab or link, anything of an agent),
   `mint-*` (the green tick: done, and what is the user's own), `shadow-card` (a list or card on the page) and

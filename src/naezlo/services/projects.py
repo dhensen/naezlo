@@ -4,10 +4,22 @@ The callers check the acting principal's role on the project (`require_project_r
 `naezlo.permissions`) or that the user is a member of the organization (`OrgContextDep`).
 """
 
+import uuid
+from collections.abc import Collection
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.models import AuditAction, Project, ProjectGrant, ProjectRole
-from naezlo.permissions import projects_with_accessible_lists, visible_projects
+from naezlo.models import (
+    AuditAction,
+    Item,
+    ItemStatus,
+    Project,
+    ProjectGrant,
+    ProjectRole,
+    TodoList,
+)
+from naezlo.permissions import accessible_lists, projects_with_accessible_lists, visible_projects
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
 
@@ -30,6 +42,31 @@ async def list_projects_with_lists(session: AsyncSession, principal: Principal) 
     """The projects in which the principal can see at least one list, oldest first."""
     projects = await session.scalars(projects_with_accessible_lists(principal).order_by(Project.id))
     return list(projects)
+
+
+async def open_item_counts(
+    session: AsyncSession, principal: Principal, project_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """The number of open items in each of the projects, counted over the lists of it that the
+    principal can see (`accessible_lists`): what the sidebar shows next to a project. Zero for
+    a project without open items."""
+    counts = dict.fromkeys(project_ids, 0)
+    if not counts:
+        return counts
+    visible_list_ids = accessible_lists(principal).with_only_columns(TodoList.id)
+    rows = await session.execute(
+        select(TodoList.project_id, func.count(Item.id))
+        .join(Item, Item.list_id == TodoList.id)
+        .where(
+            TodoList.project_id.in_(counts),
+            TodoList.id.in_(visible_list_ids),
+            Item.status == ItemStatus.OPEN,
+        )
+        .group_by(TodoList.project_id)
+    )
+    for project_id, count in rows:
+        counts[project_id] = count
+    return counts
 
 
 async def create_project(

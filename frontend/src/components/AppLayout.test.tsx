@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 
-import { ACME, ADA_IN_ORGS, apiError, BETA, json, mockApi, project } from '../test/api'
+import { ACME, ADA_IN_ORGS, apiError, BETA, json, mockApi, project, todoList } from '../test/api'
 import { renderApp } from '../test/render'
 
 function location() {
@@ -33,6 +33,93 @@ test('the sidebar lists the projects of the current organization', async () => {
   expect(website).toHaveAttribute('href', '/o/acme/p/0190a000-0000-7000-8000-0000000000b1')
   expect(within(sidebar).getByRole('link', { name: 'Launch' })).toBeInTheDocument()
   expect(within(sidebar).queryByText('No projects yet.')).not.toBeInTheDocument()
+})
+
+test('the sidebar shows the number of open items of a project next to it', async () => {
+  mockApi({
+    ...routes(),
+    [`GET /api/orgs/${ACME.id}/projects`]: json([
+      project(ACME, '0190a000-0000-7000-8000-0000000000b1', 'Website', { open_item_count: 7 }),
+      project(ACME, '0190a000-0000-7000-8000-0000000000b2', 'Launch', { open_item_count: 1 }),
+      project(ACME, '0190a000-0000-7000-8000-0000000000b3', 'Archive'),
+    ]),
+  })
+  renderApp('/o/acme')
+
+  const sidebar = await screen.findByRole('navigation', { name: 'Projects' })
+  // The number is not part of the link's name; a screen reader gets it as its description.
+  const website = await within(sidebar).findByRole('link', { name: 'Website' })
+  expect(website).toHaveTextContent('Website7')
+  expect(website).toHaveAccessibleDescription('7 open items')
+  expect(within(sidebar).getByRole('link', { name: 'Launch' })).toHaveAccessibleDescription('1 open item')
+  // Nothing open: no number.
+  const archive = within(sidebar).getByRole('link', { name: 'Archive' })
+  expect(archive).toHaveTextContent(/^Archive$/)
+  expect(archive).not.toHaveAccessibleDescription()
+})
+
+test('the sidebar shows the lists of every project under it, each folded away on its own', async () => {
+  const website = project(ACME, '0190a000-0000-7000-8000-0000000000b1', 'Website', { open_item_count: 5 })
+  const launch = project(ACME, '0190a000-0000-7000-8000-0000000000b2', 'Launch')
+  mockApi({
+    ...routes(),
+    [`GET /api/orgs/${ACME.id}/projects`]: json([website, launch]),
+    [`GET /api/projects/${website.id}/lists`]: json([
+      todoList(website, '0190a000-0000-7000-8000-0000000000c1', 'Backlog', { open_item_count: 4 }),
+      todoList(website, '0190a000-0000-7000-8000-0000000000c2', 'Bugs', { open_item_count: 1 }),
+    ]),
+    [`GET /api/projects/${launch.id}/lists`]: json([]),
+  })
+  const { unmount } = renderApp('/o/acme')
+
+  const sidebar = await screen.findByRole('navigation', { name: 'Projects' })
+  const lists = await within(sidebar).findByRole('list', { name: 'Website' })
+  const backlog = within(lists).getByRole('link', { name: 'Backlog' })
+  expect(backlog).toHaveAttribute('href', '/o/acme/l/0190a000-0000-7000-8000-0000000000c1')
+  expect(backlog).toHaveAccessibleDescription('4 open items')
+  expect(within(lists).getByRole('link', { name: 'Bugs' })).toHaveAccessibleDescription('1 open item')
+  expect(await within(sidebar).findByText('No lists yet.')).toBeInTheDocument()
+
+  const fold = within(sidebar).getByRole('button', { name: 'Hide lists of Website' })
+  expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.click(fold)
+  expect(within(sidebar).queryByRole('link', { name: 'Backlog' })).not.toBeInTheDocument()
+  expect(fold).toHaveAccessibleName('Show lists of Website')
+  // The other project keeps its own state, and the project itself stays.
+  expect(within(sidebar).getByRole('button', { name: 'Hide lists of Launch' })).toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Website' })).toHaveAccessibleDescription('5 open items')
+
+  unmount()
+  renderApp('/o/acme')
+  const again = await screen.findByRole('navigation', { name: 'Projects' })
+  await userEvent.click(await within(again).findByRole('button', { name: 'Show lists of Website' }))
+  expect(await within(again).findByRole('link', { name: 'Backlog' })).toBeInTheDocument()
+})
+
+test('the heading of the projects creates one and folds them away, which is remembered', async () => {
+  mockApi(routes())
+  const { unmount } = renderApp('/o/acme')
+
+  const sidebar = await screen.findByRole('navigation', { name: 'Projects' })
+  await within(sidebar).findByRole('link', { name: 'Website' })
+  await userEvent.click(within(sidebar).getByRole('button', { name: 'New project' }))
+  expect(screen.getByRole('dialog', { name: 'New project' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  const fold = within(sidebar).getByRole('button', { name: 'Hide projects' })
+  expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.click(fold)
+  // Hidden, so no longer among the links of the page.
+  expect(within(sidebar).queryByRole('link', { name: 'Website' })).not.toBeInTheDocument()
+  expect(fold).toHaveAccessibleName('Show projects')
+  expect(fold).toHaveAttribute('aria-expanded', 'false')
+
+  unmount()
+  renderApp('/o/acme')
+  const again = await screen.findByRole('navigation', { name: 'Projects' })
+  expect(within(again).getByRole('button', { name: 'Show projects' })).toBeInTheDocument()
+  await userEvent.click(within(again).getByRole('button', { name: 'Show projects' }))
+  expect(await within(again).findByRole('link', { name: 'Website' })).toBeVisible()
 })
 
 test('the sidebar has an empty state when there are no projects', async () => {

@@ -33,8 +33,9 @@ export function useProject(projectId: string) {
 }
 
 /** The lists of a project that the user can see, in their order. */
-export function useProjectLists(projectId: string) {
+export function useProjectLists(projectId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: projectListsKey(projectId),
     queryFn: () =>
       unwrap(api.GET('/api/projects/{project_id}/lists', { params: { path: { project_id: projectId } } })),

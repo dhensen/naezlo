@@ -26,6 +26,7 @@ from naezlo.services.projects import (
     create_project,
     delete_project,
     list_projects,
+    open_item_counts,
     update_project,
 )
 
@@ -70,9 +71,13 @@ class ProjectOut(BaseModel):
     # The mode a new list gets when none is chosen (it follows the organization's agents):
     # what a "new list" form preselects.
     default_list_mode: ListMode
+    # Open items in the lists of the project that the caller can see (the sidebar's number).
+    open_item_count: int
 
 
-def _project_out(project: Project, role: ProjectRole, default_mode: ListMode) -> ProjectOut:
+def _project_out(
+    project: Project, role: ProjectRole, default_mode: ListMode, open_items: int
+) -> ProjectOut:
     return ProjectOut(
         id=project.id,
         organization_id=project.organization_id,
@@ -83,6 +88,7 @@ def _project_out(project: Project, role: ProjectRole, default_mode: ListMode) ->
         updated_at=project.updated_at,
         role=role,
         default_list_mode=default_mode,
+        open_item_count=open_items,
     )
 
 
@@ -91,8 +97,9 @@ async def list_projects_route(org: OrgContextDep, session: SessionDep) -> list[P
     projects = await list_projects(session, org.principal)
     roles = await effective_project_roles(session, org.principal, projects)
     default_mode = await default_list_mode(session, org.organization.id)
+    counts = await open_item_counts(session, org.principal, [project.id for project in projects])
     return [
-        _project_out(project, roles[project.id], default_mode)
+        _project_out(project, roles[project.id], default_mode, counts[project.id])
         for project in projects
         if project.id in roles
     ]
@@ -106,13 +113,14 @@ async def create_project_route(
     # The creator is the project's admin (their grant, or their role in the organization).
     roles = await effective_project_roles(session, org.principal, [project])
     default_mode = await default_list_mode(session, org.organization.id)
-    return _project_out(project, roles[project.id], default_mode)
+    return _project_out(project, roles[project.id], default_mode, 0)
 
 
 @router.get("")
 async def get_project_route(ctx: ProjectContextDep, session: SessionDep) -> ProjectOut:
     default_mode = await default_list_mode(session, ctx.project.organization_id)
-    return _project_out(ctx.project, ctx.role, default_mode)
+    counts = await open_item_counts(session, ctx.principal, [ctx.project.id])
+    return _project_out(ctx.project, ctx.role, default_mode, counts[ctx.project.id])
 
 
 @router.patch("")
@@ -128,7 +136,8 @@ async def update_project_route(
         set_description="description" in body.model_fields_set,
     )
     default_mode = await default_list_mode(session, project.organization_id)
-    return _project_out(project, ctx.role, default_mode)
+    counts = await open_item_counts(session, ctx.principal, [project.id])
+    return _project_out(project, ctx.role, default_mode, counts[project.id])
 
 
 @router.delete("", status_code=204)

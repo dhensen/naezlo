@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../api/client'
 import type { Schemas } from '../api/client'
 import { applyToCache } from '../api/queryClient'
+import { projectsKey } from '../orgs/hooks'
 import { projectListsKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
 import type { ListDisplay } from './displays'
@@ -62,6 +63,8 @@ export function useDeleteList(list: TodoList) {
     mutationFn: () => unwrap(api.DELETE('/api/lists/{list_id}', { params: { path: { list_id: list.id } } })),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: listKey(list.id) })
+      // The sidebar counts the open items of the project, which were partly in this list.
+      void queryClient.invalidateQueries({ queryKey: projectsKey(list.organization_id), exact: true })
       return applyToCache<TodoList[]>(queryClient, projectListsKey(list.project_id), (lists) =>
         lists.filter((candidate) => candidate.id !== list.id),
       )

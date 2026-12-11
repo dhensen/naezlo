@@ -44,7 +44,7 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
 
   // From the project page to the list and its (empty) page.
   await page.goto(projectUrl)
-  await page.getByRole('link', { name: 'Groceries' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Groceries' }).click()
   await expect(page).toHaveURL(listUrl)
   await expect(page.getByRole('heading', { level: 1, name: 'Groceries' })).toBeVisible()
   const main = page.getByRole('main')

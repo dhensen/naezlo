@@ -70,11 +70,11 @@ test('share a project as viewer, then raise the person to editor on one list', a
   // The second person now sees the project, read-only.
   await guestPage.reload()
   await expect(guestPage.getByRole('heading', { level: 1, name: 'Household' })).toBeVisible()
-  await expect(guestPage.getByRole('link', { name: 'Groceries' })).toBeVisible()
+  await expect(guestPage.getByRole('main').getByRole('link', { name: 'Groceries' })).toBeVisible()
   await expect(guestPage.getByRole('button', { name: 'Share' })).toHaveCount(0)
   await expect(guestPage.getByRole('button', { name: 'New list' })).toHaveCount(0)
   await expect(guestPage.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
-  await guestPage.getByRole('link', { name: 'Groceries' }).click()
+  await guestPage.getByRole('main').getByRole('link', { name: 'Groceries' }).click()
   await expect(guestPage).toHaveURL(groceriesUrl)
   await expect(guestPage.getByText('You can read this list, but not change its items.')).toBeVisible()
   await expect(guestPage.getByRole('textbox', { name: 'Add an item' })).toHaveCount(0)

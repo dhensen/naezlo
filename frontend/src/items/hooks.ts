@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap } from '../api/client'
 import type { Schemas } from '../api/client'
+import { projectsKey } from '../orgs/hooks'
 import { projectListsKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
 
@@ -201,10 +202,11 @@ export function useChangeItems(list: TodoList, userId: string, onError: (error: 
       void queryClient.invalidateQueries({ queryKey, exact: true })
     },
     onSettled: async () => {
-      // The project's page shows the number of open items per list.
-      const counted = projectListsKey(list.project_id)
-      await queryClient.cancelQueries({ queryKey: counted, exact: true })
-      void queryClient.invalidateQueries({ queryKey: counted, exact: true })
+      // The project's page shows the number of open items per list, the sidebar per project.
+      for (const counted of [projectListsKey(list.project_id), projectsKey(list.organization_id)]) {
+        await queryClient.cancelQueries({ queryKey: counted, exact: true })
+        void queryClient.invalidateQueries({ queryKey: counted, exact: true })
+      }
     },
   })
 }

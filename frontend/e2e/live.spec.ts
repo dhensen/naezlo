@@ -61,10 +61,13 @@ test('a new list and a new project show without a reload', async ({ page }) => {
   await signIn(page)
   const { projectId, projectUrl } = await newList(page)
   await openLive(page, projectUrl)
-  await expect(page.getByRole('link', { name: 'Groceries' })).toBeVisible()
+  const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'Groceries' })).toBeVisible()
 
   await page.request.post(`/api/projects/${projectId}/lists`, { data: { name: 'Chores' } })
-  await expect(page.getByRole('link', { name: 'Chores' })).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Chores' })).toBeVisible()
+  // Also under the project in the sidebar.
+  await expect(page.getByRole('navigation', { name: 'Projects' }).getByRole('link', { name: 'Chores' })).toBeVisible()
 
   const me = (await (await page.request.get('/api/me')).json()) as Me
   await page.request.post(`/api/orgs/${me.organizations[0].id}/projects`, { data: { name: 'Garden' } })

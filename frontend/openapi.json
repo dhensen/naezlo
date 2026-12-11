@@ -1489,6 +1489,10 @@
             "title": "Name",
             "type": "string"
           },
+          "open_item_count": {
+            "title": "Open Item Count",
+            "type": "integer"
+          },
           "organization_id": {
             "format": "uuid",
             "title": "Organization Id",
@@ -1512,7 +1516,8 @@
           "created_at",
           "updated_at",
           "role",
-          "default_list_mode"
+          "default_list_mode",
+          "open_item_count"
         ],
         "title": "ProjectOut",
         "type": "object"

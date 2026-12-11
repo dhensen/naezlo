@@ -24,9 +24,13 @@ test('create, rename and delete a project', async ({ page }) => {
   const [organization] = (await me(page)).organizations
   const sidebar = page.getByRole('navigation', { name: 'Projects' })
   await expect(sidebar.getByText('No projects yet.')).toBeVisible()
+  // Without projects, "New project" is in sight: it is the next thing to do.
+  const newProject = sidebar.getByRole('button', { name: 'New project' })
+  await page.mouse.move(900, 500)
+  await expect(newProject).toHaveCSS('opacity', '1')
 
   // Create: the dialog closes and the new project is opened.
-  await sidebar.getByRole('button', { name: 'New project' }).click()
+  await newProject.click()
   const create = page.getByRole('dialog', { name: 'New project' })
   await create.getByLabel('Name').fill('Moon landing')
   await create.getByLabel('Description').fill('One small step.')
@@ -54,6 +58,25 @@ test('create, rename and delete a project', async ({ page }) => {
   const row = page.getByRole('list', { name: 'Lists' }).getByRole('listitem').filter({ hasText: 'Checklist' })
   await expect(row).toContainText('Mixed')
   await expect(row).toContainText('2 open items')
+  await expect(sidebar.getByRole('link', { name: 'Moon landing' })).toHaveAccessibleDescription('2 open items')
+  // The project's lists are under it in the sidebar, with their own numbers.
+  const checklist = sidebar.getByRole('list', { name: 'Moon landing' }).getByRole('link', { name: 'Checklist' })
+  await expect(checklist).toHaveAccessibleDescription('2 open items')
+  await sidebar.getByRole('button', { name: 'Hide lists of Moon landing' }).click()
+  await expect(checklist).toBeHidden()
+  await sidebar.getByRole('button', { name: 'Show lists of Moon landing' }).click()
+  await expect(checklist).toBeVisible()
+
+  // With a mouse the heading's buttons show only while the pointer is on the heading.
+  await page.mouse.move(900, 500)
+  await expect(newProject).toHaveCSS('opacity', '0')
+  await sidebar.getByRole('heading', { name: 'Projects' }).hover()
+  await expect(newProject).toHaveCSS('opacity', '1')
+  // Folded away, and back.
+  await sidebar.getByRole('button', { name: 'Hide projects' }).click()
+  await expect(sidebar.getByRole('link', { name: 'Moon landing' })).toBeHidden()
+  await sidebar.getByRole('button', { name: 'Show projects' }).click()
+  await expect(sidebar.getByRole('link', { name: 'Moon landing' })).toBeVisible()
 
   // Rename and change the description.
   await page.getByRole('button', { name: 'Edit', exact: true }).click()

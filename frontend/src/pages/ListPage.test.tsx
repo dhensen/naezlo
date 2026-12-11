@@ -736,3 +736,22 @@ test('"List not found" keeps the app around it, also for a list in the focus dis
   expect(await screen.findByRole('heading', { name: 'List not found' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^Account:/ })).toBeInTheDocument()
 })
+
+test('the sidebar counts again after an item is done', async () => {
+  const api = routes()
+  let open = 3
+  api[`GET /api/orgs/${ACME.id}/projects`] = () => json([{ ...WEBSITE, open_item_count: open }])
+  api[`PATCH /api/items/${MILK.id}`] = () => {
+    open = 2
+    return json({ ...MILK, status: 'done' })
+  }
+  mockApi(api)
+  renderApp(PAGE)
+
+  const sidebar = await screen.findByRole('navigation', { name: 'Projects' })
+  expect(await within(sidebar).findByRole('link', { name: 'Website' })).toHaveAccessibleDescription('3 open items')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Mark Buy milk as done' }))
+  await waitFor(() =>
+    expect(within(sidebar).getByRole('link', { name: 'Website' })).toHaveAccessibleDescription('2 open items'),
+  )
+})

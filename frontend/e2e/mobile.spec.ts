@@ -94,6 +94,19 @@ test('on a phone the navigation drawer opens where the page is scrolled to', asy
   await page.getByRole('button', { name: 'Open navigation' }).tap()
   const sidebar = page.getByRole('navigation', { name: 'Projects' })
   await expect(sidebar.getByRole('link', { name: 'Household' })).toBeInViewport()
+  // The open items are counted next to the project.
+  await expect(sidebar.getByRole('link', { name: 'Household' })).toHaveAccessibleDescription('14 open items')
+  await expect(sidebar.getByRole('link', { name: 'Groceries' })).toHaveAccessibleDescription('14 open items')
+  // The arrow that folds the project's lists away is big enough for a thumb too.
+  const foldLists = await sidebar.getByRole('button', { name: 'Hide lists of Household' }).boundingBox()
+  expect(foldLists?.width).toBeGreaterThanOrEqual(36)
+  expect(foldLists?.height).toBeGreaterThanOrEqual(36)
+  // A finger cannot hover: "New project" is there without it, and big enough for a thumb.
+  const newProject = sidebar.getByRole('button', { name: 'New project' })
+  await expect(newProject).toHaveCSS('opacity', '1')
+  const box = await newProject.boundingBox()
+  expect(box?.width).toBeGreaterThanOrEqual(36)
+  expect(box?.height).toBeGreaterThanOrEqual(36)
   await expect(page.getByRole('navigation', { name: 'Organization' }).getByRole('link', { name: 'Settings' })).toBeInViewport()
   await expectNoSidewaysScroll(page)
 

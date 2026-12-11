@@ -68,14 +68,21 @@ test('an item that someone else adds appears without a reload', async () => {
   expect(await screen.findByText('Bake bread')).toBeVisible()
 })
 
-test('a change to another list leaves this one alone', async () => {
+test('a change to another list leaves this one alone; the sidebar counts again', async () => {
   const { fetchMock, stream } = await openListPage()
   const before = asked(fetchMock)
 
   stream.send({ project_id: WEBSITE.id, list_id: OTHER_LIST })
-  await Promise.resolve()
 
-  expect(asked(fetchMock)).toEqual(before)
+  // The sidebar shows the number of open items per project, and per list under the project.
+  const projectLists = `GET /api/projects/${WEBSITE.id}/lists`
+  await waitFor(() => expect(asked(fetchMock)[PROJECTS]).toBe(before[PROJECTS] + 1))
+  await waitFor(() => expect(asked(fetchMock)[projectLists]).toBe(before[projectLists] + 1))
+  expect(asked(fetchMock)).toEqual({
+    ...before,
+    [PROJECTS]: before[PROJECTS] + 1,
+    [projectLists]: before[projectLists] + 1,
+  })
 })
 
 test('a change to the project itself fetches the sidebar and the list again', async () => {
@@ -102,8 +109,9 @@ test('an event of another shape is passed over', async () => {
   stream.send({ project_id: WEBSITE.id, list_id: BACKLOG.id })
 
   expect(await screen.findByText('Bake bread')).toBeVisible()
-  // Taken for a change to the project, one of them would have fetched the sidebar again.
-  expect(asked(fetchMock)[PROJECTS]).toBe(before[PROJECTS])
+  // Only the one change to the list fetched the sidebar again (for its numbers); taken for a
+  // change to the project, another event would have done so too.
+  await waitFor(() => expect(asked(fetchMock)[PROJECTS]).toBe(before[PROJECTS] + 1))
 })
 
 test('after a time without the stream everything is fetched again', async () => {

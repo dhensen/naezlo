@@ -1459,6 +1459,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Open Item Count */
+            open_item_count: number;
             /**
              * Organization Id
              * Format: uuid

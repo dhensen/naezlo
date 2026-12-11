@@ -8,8 +8,8 @@ from httpx import AsyncClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.models import MembershipRole, Organization, Project, ProjectRole, User
-from tests.helpers import add_member, grant_project_role, sign_in
+from naezlo.models import ListRole, MembershipRole, Organization, Project, ProjectRole, User
+from tests.helpers import add_member, grant_list_role, grant_project_role, sign_in
 
 PROJECT_NOT_FOUND = {"detail": "Project not found", "code": "not_found"}
 
@@ -65,6 +65,7 @@ async def test_create_returns_the_project(client: AsyncClient, db_session: Async
         "updated_at",
         "role",
         "default_list_mode",
+        "open_item_count",
     }
     assert body["role"] == "admin"
     assert body["default_list_mode"] == "human_only"
@@ -360,3 +361,42 @@ async def test_default_list_mode_follows_the_agents_of_the_organization(
     renamed = await client.patch(project_url, json={"name": "Site"})
     assert renamed.json()["default_list_mode"] == "mixed"
     assert (await create(client, url, "Second"))["default_list_mode"] == "mixed"
+
+
+async def test_open_item_count_counts_the_open_items_of_the_lists_the_caller_can_see(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    org_id, url = await ada_org(client)
+    website = await create(client, url)
+    empty = await create(client, url, "Empty")
+    assert website["open_item_count"] == 0
+
+    async def add_list(name: str, titles: list[str]) -> str:
+        response = await client.post(f"/api/projects/{website['id']}/lists", json={"name": name})
+        assert response.status_code == 201, response.text
+        list_id = response.json()["id"]
+        for title in titles:
+            added = await client.post(f"/api/lists/{list_id}/items", json={"title": title})
+            assert added.status_code == 201, added.text
+        return list_id
+
+    tasks = await add_list("Tasks", ["Write copy", "Check links", "Ship"])
+    secret = await add_list("Secret", ["Plan the party"])
+    first = (await client.get(f"/api/lists/{tasks}/items")).json()[0]
+    done = await client.patch(f"/api/items/{first['id']}", json={"status": "done"})
+    assert done.status_code == 200, done.text
+
+    # Done items do not count; a project without items has zero.
+    counts = {p["name"]: p["open_item_count"] for p in (await client.get(url)).json()}
+    assert counts == {"Website": 3, "Empty": 0}
+    assert (await client.get(f"/api/projects/{website['id']}")).json()["open_item_count"] == 3
+    renamed = await client.patch(f"/api/projects/{empty['id']}", json={"name": "Blank"})
+    assert renamed.json()["open_item_count"] == 0
+
+    # A list that is hidden from the caller does not count for them.
+    grace = await sign_in(other_client, "grace@example.com", "Grace")
+    await add_member(db_session, org_id, grace["user"]["id"], MembershipRole.MEMBER)
+    await grant_project_role(db_session, website["id"], grace["user"]["id"], ProjectRole.VIEWER)
+    await grant_list_role(db_session, secret, grace["user"]["id"], ListRole.NONE)
+    [seen] = (await other_client.get(url)).json()
+    assert seen["open_item_count"] == 2

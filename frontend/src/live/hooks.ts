@@ -30,8 +30,10 @@ export function applyLiveChange(client: QueryClient, organizationId: string, cha
   // The project, its lists (with their numbers of open items), its grants and its activity.
   void client.invalidateQueries({ queryKey: projectKey(change.project_id) })
   if (change.list_id !== null) {
-    // The list, its items, who they can be assigned to, its grants and its activity.
+    // The list, its items, who they can be assigned to, its grants and its activity; and the
+    // sidebar, which counts the open items of every project.
     void client.invalidateQueries({ queryKey: listKey(change.list_id) })
+    void client.invalidateQueries({ queryKey: projectsKey(organizationId), exact: true })
   } else {
     // The project itself: its name in the sidebar, or who has access to it, which decides
     // what the user may see and do in every list of it.
