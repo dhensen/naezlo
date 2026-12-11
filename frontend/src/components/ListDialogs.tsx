@@ -4,8 +4,6 @@ import type { FormEvent } from 'react'
 
 import type { Schemas } from '../api/client'
 import { useCreateList, useDeleteList, useUpdateList } from '../lists/hooks'
-import { DISPLAYS, displayInfo } from '../lists/displays'
-import type { ListDisplay } from '../lists/displays'
 import { MODES } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
 import type { Project } from '../orgs/hooks'
@@ -67,12 +65,10 @@ interface ListFieldsProps {
   description: string
   mode: ListMode
   assignmentRequired: boolean
-  display: ListDisplay
   onName: (name: string) => void
   onDescription: (description: string) => void
   onMode: (mode: ListMode) => void
   onAssignmentRequired: (required: boolean) => void
-  onDisplay: (display: ListDisplay) => void
 }
 
 function ListFields({
@@ -80,12 +76,10 @@ function ListFields({
   description,
   mode,
   assignmentRequired,
-  display,
   onName,
   onDescription,
   onMode,
   onAssignmentRequired,
-  onDisplay,
 }: ListFieldsProps) {
   const id = useId()
 
@@ -136,27 +130,6 @@ function ListFields({
           </p>
         </div>
       </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-display`} className="text-sm font-medium text-ink-700">
-          Display
-        </label>
-        <select
-          id={`${id}-display`}
-          value={display}
-          onChange={(event) => onDisplay(event.target.value as ListDisplay)}
-          aria-describedby={`${id}-display-explanation`}
-          className={`select bg-white ${DIALOG_INPUT}`}
-        >
-          {DISPLAYS.map((info) => (
-            <option key={info.display} value={info.display}>
-              {info.label}
-            </option>
-          ))}
-        </select>
-        <p id={`${id}-display-explanation`} className="text-xs text-ink-600">
-          {displayInfo(display).explanation}
-        </p>
-      </div>
     </>
   )
 }
@@ -178,7 +151,6 @@ export function NewListDialog({ project, onClose }: { project: Project; onClose:
   const [chosenMode, setChosenMode] = useState<ListMode | null>(null)
   const mode = chosenMode ?? project.default_list_mode
   const [assignmentRequired, setAssignmentRequired] = useState(false)
-  const [display, setDisplay] = useState<ListDisplay>('standard')
 
   // The default changes when the organization gets its first agent or loses its last one,
   // which the cached project does not know: ask again whenever the dialog opens.
@@ -189,7 +161,7 @@ export function NewListDialog({ project, onClose }: { project: Project; onClose:
   function submit(event: FormEvent) {
     event.preventDefault()
     create.mutate(
-      { name, description: descriptionOrNull(description), mode, assignment_required: assignmentRequired, display },
+      { name, description: descriptionOrNull(description), mode, assignment_required: assignmentRequired },
       { onSuccess: onClose },
     )
   }
@@ -202,12 +174,10 @@ export function NewListDialog({ project, onClose }: { project: Project; onClose:
           description={description}
           mode={mode}
           assignmentRequired={assignmentRequired}
-          display={display}
           onName={setName}
           onDescription={setDescription}
           onMode={setChosenMode}
           onAssignmentRequired={setAssignmentRequired}
-          onDisplay={setDisplay}
         />
         <ErrorMessage error={create.error} />
         <div className="flex justify-end gap-2">
@@ -223,7 +193,7 @@ export function NewListDialog({ project, onClose }: { project: Project; onClose:
   )
 }
 
-/** Rename a list, change its description, its mode, its display or whether assignment is required. Only
+/** Rename a list, change its description, its mode or whether assignment is required. Only
  * what changed is sent. */
 export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () => void }) {
   const update = useUpdateList(list)
@@ -231,7 +201,6 @@ export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () 
   const [description, setDescription] = useState(list.description ?? '')
   const [mode, setMode] = useState<ListMode>(list.mode)
   const [assignmentRequired, setAssignmentRequired] = useState(list.assignment_required)
-  const [display, setDisplay] = useState<ListDisplay>(list.display)
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -248,9 +217,6 @@ export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () 
     if (assignmentRequired !== list.assignment_required) {
       body.assignment_required = assignmentRequired
     }
-    if (display !== list.display) {
-      body.display = display
-    }
     if (Object.keys(body).length === 0) {
       onClose()
       return
@@ -266,12 +232,10 @@ export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () 
           description={description}
           mode={mode}
           assignmentRequired={assignmentRequired}
-          display={display}
           onName={setName}
           onDescription={setDescription}
           onMode={setMode}
           onAssignmentRequired={setAssignmentRequired}
-          onDisplay={setDisplay}
         />
         <ErrorMessage error={update.error} />
         <div className="flex justify-end gap-2">

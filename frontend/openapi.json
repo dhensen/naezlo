@@ -935,7 +935,7 @@
         "type": "string"
       },
       "ListDisplay": {
-        "description": "How the list's page shows its items: the usual way, set for easy reading (dyslexia),\nor one item at a time (focus, for people with AD(H)D). It changes nothing about the\nitems themselves, and nothing for agents.",
+        "description": "How a list's page shows its items: the usual way, set for easy reading (dyslexia),\nor one item at a time (focus, for people with AD(H)D). It changes nothing about the\nitems themselves, and nothing for anyone else or for agents.",
         "enum": [
           "standard",
           "dyslexia",
@@ -943,6 +943,31 @@
         ],
         "title": "ListDisplay",
         "type": "string"
+      },
+      "ListDisplayIn": {
+        "description": "How the list's page is shown to the caller; nobody else sees a difference.",
+        "properties": {
+          "display": {
+            "$ref": "#/components/schemas/ListDisplay"
+          }
+        },
+        "required": [
+          "display"
+        ],
+        "title": "ListDisplayIn",
+        "type": "object"
+      },
+      "ListDisplayOut": {
+        "properties": {
+          "display": {
+            "$ref": "#/components/schemas/ListDisplay"
+          }
+        },
+        "required": [
+          "display"
+        ],
+        "title": "ListDisplayOut",
+        "type": "object"
       },
       "ListGrantIn": {
         "properties": {
@@ -1041,10 +1066,6 @@
               }
             ],
             "title": "Description"
-          },
-          "display": {
-            "$ref": "#/components/schemas/ListDisplay",
-            "default": "standard"
           },
           "mode": {
             "anyOf": [
@@ -1212,16 +1233,6 @@
               }
             ],
             "title": "Description"
-          },
-          "display": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ListDisplay"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "mode": {
             "anyOf": [
@@ -2480,6 +2491,60 @@
         "summary": "List Audit Route",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/lists/{list_id}/display": {
+      "put": {
+        "description": "Choose how the list's page is shown to you. Reading the list is enough.",
+        "operationId": "set_list_display_route_api_lists__list_id__display_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListDisplayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDisplayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set List Display Route",
+        "tags": [
+          "lists"
         ]
       }
     },

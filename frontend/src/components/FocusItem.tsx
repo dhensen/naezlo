@@ -1,8 +1,12 @@
+import type { Ref } from 'react'
+
 import type { Item } from '../items/hooks'
 import { Avatar } from './Avatar'
 
 interface FocusItemProps {
   item: Item
+  /** The title, which gets the keyboard focus when the previous item was done or put off. */
+  titleRef?: Ref<HTMLHeadingElement>
   /** Open items that wait behind this one. */
   waiting: number
   /** Left out when the user may not complete the item (a reader, or someone else's item). */
@@ -19,14 +23,14 @@ const BIG_BUTTON = 'inline-flex min-h-12 items-center justify-center gap-2 round
  * The one item to do now, large and alone: the focus display of a list. Everything else of
  * the list waits behind "Show all items" on the page.
  */
-export function FocusItem({ item, waiting, onDone, onPickUp, onSkip }: FocusItemProps) {
+export function FocusItem({ item, titleRef, waiting, onDone, onPickUp, onSkip }: FocusItemProps) {
   return (
     <section
       aria-label="Now"
       className="flex flex-col items-center gap-5 rounded-2xl border border-ink-200 bg-white px-5 py-10 text-center shadow-card sm:px-10 sm:py-14"
     >
       <p className="rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-700">Now</p>
-      <h2 data-title className="max-w-prose text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
+      <h2 ref={titleRef} tabIndex={-1} data-title className="max-w-prose outline-none text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
         {item.title}
       </h2>
       {item.notes !== null && (

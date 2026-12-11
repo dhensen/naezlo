@@ -90,7 +90,7 @@ test('"New list" preselects the default mode of the organization and adds the li
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(bodies).toEqual([
-    { name: 'Launch', description: 'Go live.', mode: 'human_only', assignment_required: false, display: 'standard' },
+    { name: 'Launch', description: 'Go live.', mode: 'human_only', assignment_required: false },
   ])
   const [row] = await rows()
   expect(row).toHaveTextContent('Launch')
@@ -119,7 +119,7 @@ test('the preselected mode is Mixed in an organization with an agent, and can be
   await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
 
   await waitFor(() =>
-    expect(bodies).toEqual([{ name: 'Queue', description: null, mode: 'ai_only', assignment_required: false, display: 'standard' }]),
+    expect(bodies).toEqual([{ name: 'Queue', description: null, mode: 'ai_only', assignment_required: false }]),
   )
   expect((await rows())[0]).toHaveTextContent('AI only')
 })
@@ -336,27 +336,4 @@ test('"Assignment required" is chosen for a new list and switched on an existing
   await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Assignment required' }))
   await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(patched).toEqual([{ assignment_required: true }]))
-})
-
-test('the display of a list is chosen when it is edited, with what it does next to the choice', async () => {
-  const api = routes(WEBSITE, [BACKLOG])
-  const patched: unknown[] = []
-  api[`PATCH /api/lists/${BACKLOG.id}`] = async (request) => {
-    patched.push(await request.json())
-    return json({ ...BACKLOG, display: 'focus' })
-  }
-  mockApi(api)
-  renderApp(PAGE)
-
-  await userEvent.click(await screen.findByRole('button', { name: `Edit ${BACKLOG.name}` }))
-  const dialog = screen.getByRole('dialog', { name: 'Edit list' })
-  const display = within(dialog).getByRole('combobox', { name: 'Display' })
-  expect(display).toHaveValue('standard')
-  await userEvent.selectOptions(display, 'Dyslexia-friendly')
-  expect(display).toHaveAccessibleDescription(/letters that are easy to tell apart/)
-  await userEvent.selectOptions(display, 'Focus')
-  expect(display).toHaveAccessibleDescription(/One item at a time/)
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-
-  await waitFor(() => expect(patched).toEqual([{ display: 'focus' }]))
 })

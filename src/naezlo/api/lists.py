@@ -3,7 +3,8 @@
 Access follows the caller's role on the list and the list mode (`list_access` in
 `naezlo.permissions`): reading needs viewer, changing editor (admin when the list is
 AI-only), deleting admin. Creating needs editor on the project; the index of a project gives
-the lists the caller can see.
+the lists the caller can see. Anyone who can read a list chooses how its page is shown to
+them (`PUT /api/lists/{id}/display`); `ListOut.display` is the caller's own choice.
 """
 
 import uuid
@@ -28,6 +29,7 @@ from naezlo.models import ListDisplay, ListMode, Project, ProjectRole, TodoList
 from naezlo.permissions import ListAccess, ListAction, list_access, list_accesses
 from naezlo.principals import Principal
 from naezlo.services.items import count_items
+from naezlo.services.list_displays import list_display, list_displays, set_list_display
 from naezlo.services.lists import create_list, delete_list, update_list
 
 project_router = APIRouter(prefix="/projects/{project_id}/lists", tags=["lists"])
@@ -45,8 +47,6 @@ class ListIn(BaseModel):
     mode: ListMode | None = None
     # Only the assignee of an item can complete it.
     assignment_required: bool = False
-    # How the list's page shows the items.
-    display: ListDisplay = ListDisplay.STANDARD
 
 
 class ListPatch(BaseModel):
@@ -56,9 +56,8 @@ class ListPatch(BaseModel):
     description: ListDescription | None = None
     mode: ListMode | None = None
     assignment_required: bool | None = None
-    display: ListDisplay | None = None
 
-    @field_validator("name", "mode", "assignment_required", "display")
+    @field_validator("name", "mode", "assignment_required")
     @classmethod
     def _is_not_null(cls, value: object) -> object:
         # Runs only when the field is sent: leaving it out is fine, null is not a value.
@@ -79,7 +78,8 @@ class ListOut(BaseModel):
     mode: ListMode
     # Only the assignee of an item can complete it.
     assignment_required: bool
-    # How the list's page shows the items: as usual, for easy reading, or one at a time.
+    # How the list's page shows the items to the caller (their own choice, see ListDisplayIn):
+    # as usual, for easy reading, or one at a time.
     display: ListDisplay
     position: int
     # Items that are not done yet.
@@ -93,8 +93,22 @@ class ListOut(BaseModel):
     updated_at: datetime
 
 
+class ListDisplayIn(BaseModel):
+    """How the list's page is shown to the caller; nobody else sees a difference."""
+
+    display: ListDisplay
+
+
+class ListDisplayOut(BaseModel):
+    display: ListDisplay
+
+
 def _list_out(
-    todo_list: TodoList, project: Project, access: ListAccess, open_item_count: int
+    todo_list: TodoList,
+    project: Project,
+    access: ListAccess,
+    open_item_count: int,
+    display: ListDisplay,
 ) -> ListOut:
     return ListOut(
         id=todo_list.id,
@@ -105,7 +119,7 @@ def _list_out(
         description=todo_list.description,
         mode=todo_list.mode,
         assignment_required=todo_list.assignment_required,
-        display=todo_list.display,
+        display=display,
         position=todo_list.position,
         open_item_count=open_item_count,
         role=access.role,
@@ -124,9 +138,17 @@ async def _open_item_count(session: AsyncSession, todo_list: TodoList) -> int:
 async def list_lists_route(ctx: ProjectListsContextDep, session: SessionDep) -> list[ListOut]:
     principal = Principal.for_user(ctx.user, ctx.project.organization_id)
     accesses = await list_accesses(session, principal, ctx.project, ctx.todo_lists)
-    counts = await count_items(session, [todo_list.id for todo_list in ctx.todo_lists])
+    list_ids = [todo_list.id for todo_list in ctx.todo_lists]
+    counts = await count_items(session, list_ids)
+    displays = await list_displays(session, ctx.user.id, list_ids)
     return [
-        _list_out(todo_list, ctx.project, accesses[todo_list.id], counts[todo_list.id].open)
+        _list_out(
+            todo_list,
+            ctx.project,
+            accesses[todo_list.id],
+            counts[todo_list.id].open,
+            displays[todo_list.id],
+        )
         for todo_list in ctx.todo_lists
         if todo_list.id in accesses
     ]
@@ -144,19 +166,22 @@ async def create_list_route(
         body.description,
         body.mode,
         body.assignment_required,
-        body.display,
     )
     access = await list_access(session, ctx.principal, todo_list, ctx.project)
     if access is None:
         # Cannot happen for a user who may create lists here; never answer without a role.
         raise NotFoundError("List not found")
-    return _list_out(todo_list, ctx.project, access, 0)
+    return _list_out(todo_list, ctx.project, access, 0, ListDisplay.STANDARD)
 
 
 @router.get("")
 async def get_list_route(ctx: ListContextDep, session: SessionDep) -> ListOut:
     return _list_out(
-        ctx.todo_list, ctx.project, ctx.access, await _open_item_count(session, ctx.todo_list)
+        ctx.todo_list,
+        ctx.project,
+        ctx.access,
+        await _open_item_count(session, ctx.todo_list),
+        await list_display(session, ctx.user.id, ctx.todo_list.id),
     )
 
 
@@ -173,11 +198,25 @@ async def update_list_route(
         set_description="description" in body.model_fields_set,
         mode=body.mode,
         assignment_required=body.assignment_required,
-        display=body.display,
     )
     # A new mode changes what the caller may do from here on.
     access = replace(ctx.access, mode=todo_list.mode)
-    return _list_out(todo_list, ctx.project, access, await _open_item_count(session, todo_list))
+    return _list_out(
+        todo_list,
+        ctx.project,
+        access,
+        await _open_item_count(session, todo_list),
+        await list_display(session, ctx.user.id, todo_list.id),
+    )
+
+
+@router.put("/display")
+async def set_list_display_route(
+    body: ListDisplayIn, ctx: ListContextDep, session: SessionDep
+) -> ListDisplayOut:
+    """Choose how the list's page is shown to you. Reading the list is enough."""
+    await set_list_display(session, ctx.user.id, ctx.todo_list.id, body.display)
+    return ListDisplayOut(display=body.display)
 
 
 @router.delete("", status_code=204)

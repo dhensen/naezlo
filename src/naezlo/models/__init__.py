@@ -8,6 +8,7 @@ from naezlo.models.agent import Agent
 from naezlo.models.audit_event import AuditAction, AuditEvent
 from naezlo.models.invitation import Invitation, InvitationRole
 from naezlo.models.item import Item, ItemStatus
+from naezlo.models.list_display import ListDisplay, ListDisplayChoice
 from naezlo.models.list_grant import ListGrant, ListRole
 from naezlo.models.oauth import (
     OAuthAccessToken,
@@ -19,7 +20,7 @@ from naezlo.models.oauth import (
 from naezlo.models.organization import Membership, MembershipRole, Organization
 from naezlo.models.project import Project
 from naezlo.models.project_grant import PrincipalKind, ProjectGrant, ProjectRole
-from naezlo.models.todo_list import ListDisplay, ListMode, TodoList
+from naezlo.models.todo_list import ListMode, TodoList
 from naezlo.models.user import User, normalize_email
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "Item",
     "ItemStatus",
     "ListDisplay",
+    "ListDisplayChoice",
     "ListGrant",
     "ListMode",
     "ListRole",

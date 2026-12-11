@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { signIn, uniqueUser } from './helpers.ts'
 
 interface Me {
+  user: { id: string }
   organizations: { id: string; slug: string }[]
 }
 
@@ -15,7 +16,8 @@ const ITEMS = [
   'Ask dad to sign the form for the school trip',
 ]
 
-/** A list with the display, some open items and one done, made through the API; opens its page. */
+/** A list with some open items and one done, made through the API and shown to the user with
+ * the display; opens its page. */
 async function openList(page: Page, display: string) {
   const me = (await (await page.request.get('/api/me')).json()) as Me
   const [organization] = me.organizations
@@ -25,7 +27,8 @@ async function openList(page: Page, display: string) {
     return ((await response.json()) as { id: string }).id
   }
   const projectId = await created(`/api/orgs/${organization.id}/projects`, { name: 'School' })
-  const listId = await created(`/api/projects/${projectId}/lists`, { name: 'Homework', display })
+  const listId = await created(`/api/projects/${projectId}/lists`, { name: 'Homework' })
+  expect((await page.request.put(`/api/lists/${listId}/display`, { data: { display } })).ok()).toBe(true)
   for (const title of ITEMS) {
     await created(`/api/lists/${listId}/items`, { title })
   }
@@ -113,19 +116,44 @@ for (const viewport of [
   })
 }
 
-test('the display of a list is chosen in its dialog and shows on its page', async ({ page }) => {
+test('each person chooses the display of a list on its page; it stays theirs', async ({ page, browser }) => {
   await signIn(page)
-  const { organization, projectId } = await openList(page, 'standard')
-  await page.goto(`/o/${organization.slug}/p/${projectId}`)
+  const { organization, projectId, listId } = await openList(page, 'standard')
 
-  await page.getByRole('button', { name: 'Edit Homework' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit list' })
-  await dialog.getByLabel('Display', { exact: true }).selectOption('Focus')
-  await expect(dialog.getByText(/One item at a time/)).toBeVisible()
-  await picture(page, '5-dialog')
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(dialog).toBeHidden()
+  const display = page.getByRole('combobox', { name: 'Display' })
+  await expect(display).toHaveValue('standard')
+  const saved = page.waitForResponse((response) => response.url().endsWith('/display'))
+  await display.selectOption('Focus')
+  expect((await saved).ok()).toBe(true)
+  await expect(page.getByRole('region', { name: 'Now' })).toBeVisible()
+  await picture(page, '5-choice')
 
-  await page.getByRole('link', { name: 'Homework' }).first().click()
+  // The choice is kept for the next visit.
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Now' })).toBeVisible()
+  await expect(display).toHaveValue('focus')
+
+  // A second person, who may only read the list, still gets the standard display, and can
+  // choose their own.
+  const context = await browser.newContext()
+  const guestPage = await context.newPage()
+  const guest = uniqueUser('Grace Hopper')
+  await signIn(guestPage, { user: guest })
+  const guestId = ((await (await guestPage.request.get('/api/me')).json()) as Me).user.id
+  const invited = await page.request.post(`/api/orgs/${organization.id}/invitations`, { data: { email: guest.email } })
+  expect(invited.ok()).toBe(true)
+  const granted = await page.request.put(`/api/projects/${projectId}/grants`, {
+    data: { principal_kind: 'user', principal_id: guestId, role: 'viewer' },
+  })
+  expect(granted.ok()).toBe(true)
+
+  await guestPage.goto(`/o/${organization.slug}/l/${listId}`)
+  await expect(guestPage.getByRole('list', { name: 'Open items' })).toBeVisible()
+  await expect(guestPage.getByRole('region', { name: 'Now' })).toBeHidden()
+  await guestPage.getByRole('combobox', { name: 'Display' }).selectOption('Dyslexia-friendly')
+  await expect(guestPage.getByRole('main')).toHaveClass(/easy-read/)
+  await context.close()
+
+  await page.reload()
   await expect(page.getByRole('region', { name: 'Now' })).toBeVisible()
 })

@@ -275,6 +275,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lists/{list_id}/display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set List Display Route
+         * @description Choose how the list's page is shown to you. Reading the list is enough.
+         */
+        put: operations["set_list_display_route_api_lists__list_id__display_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lists/{list_id}/grants": {
         parameters: {
             query?: never;
@@ -1210,12 +1230,23 @@ export interface components {
         ListAction: "read" | "change_items" | "edit_list" | "administer";
         /**
          * ListDisplay
-         * @description How the list's page shows its items: the usual way, set for easy reading (dyslexia),
+         * @description How a list's page shows its items: the usual way, set for easy reading (dyslexia),
          *     or one item at a time (focus, for people with AD(H)D). It changes nothing about the
-         *     items themselves, and nothing for agents.
+         *     items themselves, and nothing for anyone else or for agents.
          * @enum {string}
          */
         ListDisplay: "standard" | "dyslexia" | "focus";
+        /**
+         * ListDisplayIn
+         * @description How the list's page is shown to the caller; nobody else sees a difference.
+         */
+        ListDisplayIn: {
+            display: components["schemas"]["ListDisplay"];
+        };
+        /** ListDisplayOut */
+        ListDisplayOut: {
+            display: components["schemas"]["ListDisplay"];
+        };
         /** ListGrantIn */
         ListGrantIn: {
             /**
@@ -1264,8 +1295,6 @@ export interface components {
             assignment_required: boolean;
             /** Description */
             description?: string | null;
-            /** @default standard */
-            display: components["schemas"]["ListDisplay"];
             mode?: components["schemas"]["ListMode"] | null;
             /** Name */
             name: string;
@@ -1332,7 +1361,6 @@ export interface components {
             assignment_required?: boolean | null;
             /** Description */
             description?: string | null;
-            display?: components["schemas"]["ListDisplay"] | null;
             mode?: components["schemas"]["ListMode"] | null;
             /** Name */
             name?: string | null;
@@ -2051,6 +2079,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_list_display_route_api_lists__list_id__display_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListDisplayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListDisplayOut"];
                 };
             };
             /** @description Validation Error */

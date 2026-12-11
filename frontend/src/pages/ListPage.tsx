@@ -13,8 +13,9 @@ import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { addItem, isUnsaved, sameAssignee, useAssignees, useChangeItems, useItems } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
-import { displayInfo } from '../lists/displays'
-import { listAllows, useList } from '../lists/hooks'
+import { DISPLAYS, displayInfo } from '../lists/displays'
+import type { ListDisplay } from '../lists/displays'
+import { listAllows, useList, useSetListDisplay } from '../lists/hooks'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import type { Organization } from '../orgs/hooks'
 import { orgPath, projectPath } from '../orgs/paths'
@@ -134,20 +135,18 @@ function ListView({ organization, listId }: { organization: Organization; listId
               Assignment required
             </span>
           )}
-          {current.display !== 'standard' && (
-            <span className="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-700">
-              {displayInfo(current.display).label}
-            </span>
-          )}
-          {listAllows(current, 'administer') && (
-            <button
-              type="button"
-              className="ml-auto rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50"
-              onClick={() => setSharing(true)}
-            >
-              Share
-            </button>
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            <DisplayChoice list={current} />
+            {listAllows(current, 'administer') && (
+              <button
+                type="button"
+                className="min-h-9 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
+                onClick={() => setSharing(true)}
+              >
+                Share
+              </button>
+            )}
+          </div>
         </div>
         {current.description !== null && (
           <p className="break-words whitespace-pre-line text-ink-600">{current.description}</p>
@@ -180,6 +179,41 @@ const ROW_BUTTON_SIZE = 'inline-flex min-h-9 min-w-9 items-center justify-center
 const SMALL_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900 disabled:text-ink-300 disabled:hover:bg-transparent sm:size-8 sm:p-0 sm:text-ink-500`
 // The same with words in it, which need their room.
 const SMALL_TEXT_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900`
+/**
+ * How the list's page is shown to the user: their own choice, which nobody else sees. Shown
+ * to everyone who can read the list, readers included.
+ */
+function DisplayChoice({ list }: { list: TodoList }) {
+  const id = useId()
+  const setDisplay = useSetListDisplay(list)
+  const info = displayInfo(list.display)
+  return (
+    <>
+      <label htmlFor={id} className="text-sm text-ink-500">
+        Display
+      </label>
+      <select
+        id={id}
+        value={list.display}
+        title={info.explanation}
+        aria-describedby={`${id}-explanation`}
+        onChange={(event) => setDisplay.mutate(event.target.value as ListDisplay)}
+        className="select min-h-9 rounded-lg border border-ink-300 bg-white py-1 pr-8 pl-2 text-sm text-ink-800 sm:min-h-0"
+      >
+        {DISPLAYS.map((option) => (
+          <option key={option.display} value={option.display}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span id={`${id}-explanation`} className="sr-only">
+        {info.explanation} Only you see this choice.
+      </span>
+      {setDisplay.error && <span className="sr-only" role="alert">The display could not be saved.</span>}
+    </>
+  )
+}
+
 const SMALL_DANGER_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-red-300`
 // The bin of a row: quiet until the pointer is on it. At phone width it has the word, in red.
 const ROW_DELETE_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-ink-300 sm:size-8 sm:p-0 sm:text-ink-500 sm:hover:text-red-700`
@@ -206,6 +240,13 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
   const focused = list.display === 'focus'
   const [allShown, setAllShown] = useState(false)
   const [skipped, setSkipped] = useState<string[]>([])
+  // What was added while the list is out of sight, said where the user is looking.
+  const [added, setAdded] = useState<string | null>(null)
+  // After "Done" or "Not now" the keyboard focus goes to the next item (or to "Everything is
+  // done."), so it is not lost with the button that was pressed.
+  const focusNext = useRef(false)
+  const nowTitle = useRef<HTMLHeadingElement>(null)
+  const allDone = useRef<HTMLParagraphElement>(null)
   const allItemsId = useId()
   const addInput = useRef<HTMLInputElement>(null)
   const openList = useRef<HTMLUListElement>(null)
@@ -221,6 +262,29 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
     now !== undefined && now.assignee !== null && sameAssignee(now.assignee, { kind: 'user', id: userId })
   const listShown = !focused || allShown
 
+  useLayoutEffect(() => {
+    if (focusNext.current) {
+      focusNext.current = false
+      ;(nowTitle.current ?? allDone.current)?.focus()
+    }
+  }, [now?.id])
+
+  /** "Not now": the next item that was not put off yet. Once all of them were, a new round
+   * starts after this one (which may be an item from the old round, when items were done). */
+  function skip(item: Item) {
+    const putOff = notSkipped.some((candidate) => candidate.id === item.id)
+    setSkipped(!putOff ? [item.id] : notSkipped.length <= 1 ? [] : [...skipped, item.id])
+  }
+
+  /** A press on the card: the change, then the keyboard focus to what comes next. */
+  function onCard(action: () => void) {
+    return () => {
+      setAdded(null)
+      focusNext.current = true
+      action()
+    }
+  }
+
   function apply(itemChange: ItemChange) {
     setError(null)
     change.mutate(itemChange)
@@ -231,6 +295,9 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
     if (title.trim() !== '') {
       apply(addItem(list.id, title))
       setTitle('')
+      if (focused && !allShown) {
+        setAdded(title.trim())
+      }
     }
     // Also after a click on "Add": ready for the next one.
     addInput.current?.focus()
@@ -312,15 +379,25 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
           </span>
         </p>
       )}
-      {items.length > 0 && open.length === 0 && <p className="text-ink-600">Everything is done.</p>}
+      {focused && (
+        <p aria-live="polite" className={added === null ? 'sr-only' : 'text-sm text-ink-600'}>
+          {added !== null && `Added “${added}” at the end of the list.`}
+        </p>
+      )}
+      {items.length > 0 && open.length === 0 && (
+        <p ref={allDone} tabIndex={-1} className="text-ink-600 outline-none">
+          Everything is done.
+        </p>
+      )}
       {now !== undefined && (
         <FocusItem
           key={now.id}
           item={now}
+          titleRef={nowTitle}
           waiting={open.length - 1}
           onDone={
             canChange && !isUnsaved(now) && (!assignment.required || nowIsMine)
-              ? () => apply({ kind: 'update', item: now, patch: { status: 'done' } })
+              ? onCard(() => apply({ kind: 'update', item: now, patch: { status: 'done' } }))
               : undefined
           }
           onPickUp={
@@ -328,9 +405,7 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
               ? () => apply({ kind: 'assign', item: now, assignee: assignment.me })
               : undefined
           }
-          onSkip={
-            open.length > 1 ? () => setSkipped(notSkipped.length <= 1 ? [] : [...skipped, now.id]) : undefined
-          }
+          onSkip={open.length > 1 ? onCard(() => skip(now)) : undefined}
         />
       )}
       {focused && items.length > 0 && (
@@ -339,7 +414,10 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
           aria-expanded={allShown}
           aria-controls={allItemsId}
           className="flex min-h-9 items-center self-center rounded-lg px-3 py-1 text-sm font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-900"
-          onClick={() => setAllShown(!allShown)}
+          onClick={() => {
+            setAdded(null)
+            setAllShown(!allShown)
+          }}
         >
           {allShown ? 'Hide the other items' : 'Show all items'}
         </button>
@@ -602,7 +680,9 @@ function ItemRow({
               onClose={() => setNotesShown(false)}
             />
           ) : (
-            <p className="text-sm break-words whitespace-pre-line text-ink-600">{item.notes}</p>
+            <p data-notes className="text-sm break-words whitespace-pre-line text-ink-600">
+              {item.notes}
+            </p>
           )}
         </div>
       )}
@@ -806,6 +886,7 @@ function EditableTitle({ item, className, onSave }: EditableTitleProps) {
           event.currentTarget.blur()
         }
       }}
+      data-title
       className="w-full rounded-lg border border-ink-300 bg-white px-1 py-0.5 text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none"
     />
   )
@@ -841,6 +922,7 @@ function NotesEditor({ item, onSave, onClose }: NotesEditorProps) {
         placeholder="Add notes…"
         value={draft ?? saved}
         onChange={(event) => setDraft(event.target.value)}
+        data-notes
         className={`text-sm ${TEXT_INPUT}`}
       />
       <div className="flex gap-2">

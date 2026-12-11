@@ -1,5 +1,3 @@
-import { displayInfo } from '../lists/displays'
-import type { ListDisplay } from '../lists/displays'
 import { modeInfo } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
 import type { ListRole } from '../sharing/hooks'
@@ -135,7 +133,6 @@ const FIELD_LABELS: Record<string, string> = {
   description: 'Description',
   mode: 'Mode',
   assignment_required: 'Assignment required',
-  display: 'Display',
   title: 'Title',
   notes: 'Notes',
   position: 'Position',
@@ -148,9 +145,6 @@ function shown(field: string, value: unknown): string {
   }
   if (field === 'mode' && typeof value === 'string') {
     return modeInfo(value as ListMode).label
-  }
-  if (field === 'display' && typeof value === 'string') {
-    return displayInfo(value as ListDisplay).label
   }
   if (field === 'role') {
     return roleLabel(value)

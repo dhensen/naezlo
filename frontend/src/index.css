@@ -149,21 +149,16 @@
 }
 
 /*
- * The dyslexia-friendly display of a list (`easy-read` on the list page): a typeface with
- * letters that differ clearly, larger text, more room between letters, words and lines, a
- * warm background instead of white, and no line through a done item. Not in a layer: these
- * rules must win from the utility classes of the rows.
+ * The dyslexia-friendly display of a list (`easy-read` on the list page, the user's own
+ * choice): a typeface with letters that differ clearly, and for what is read (item titles and
+ * notes, marked `data-title` / `data-notes`) larger text with more room between letters, words
+ * and lines, on a warm background instead of white, without a line through a done item.
+ * Controls and badges keep their sizes. Not in a layer: these rules must win from the
+ * utility classes of the rows, so they only name the reading text, never a `text-*` class
+ * (that would also beat its `sm:` variant).
  */
 .easy-read {
   font-family: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: 0.035em;
-  word-spacing: 0.16em;
-  line-height: 1.7;
-}
-
-.easy-read h1 {
-  letter-spacing: 0.01em;
-  line-height: 1.3;
 }
 
 .easy-read .item-list {
@@ -174,20 +169,20 @@
   padding-block: 1.125rem;
 }
 
+.easy-read [data-title],
+.easy-read [data-notes] {
+  letter-spacing: 0.035em;
+  word-spacing: 0.16em;
+  line-height: 1.6;
+}
+
 .easy-read [data-title] {
   font-size: 1.25rem;
-  line-height: 1.6;
   text-decoration: none;
 }
 
-.easy-read .text-xs {
-  font-size: 0.9375rem;
-  line-height: 1.6;
-}
-
-.easy-read .text-sm {
+.easy-read [data-notes] {
   font-size: 1.0625rem;
-  line-height: 1.6;
 }
 
 @media (prefers-reduced-motion: reduce) {

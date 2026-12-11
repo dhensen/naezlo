@@ -5,6 +5,7 @@ import type { Schemas } from '../api/client'
 import { applyToCache } from '../api/queryClient'
 import { projectListsKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
+import type { ListDisplay } from './displays'
 
 export type ListAction = Schemas['ListAction']
 
@@ -64,6 +65,30 @@ export function useDeleteList(list: TodoList) {
       return applyToCache<TodoList[]>(queryClient, projectListsKey(list.project_id), (lists) =>
         lists.filter((candidate) => candidate.id !== list.id),
       )
+    },
+  })
+}
+
+/**
+ * Choose how a list's page is shown to the user (`ListOut.display`); nobody else sees a
+ * difference. Optimistic: the page changes at once and goes back when the API says no.
+ */
+export function useSetListDisplay(list: TodoList) {
+  const queryClient = useQueryClient()
+  const key = listKey(list.id)
+  return useMutation({
+    mutationFn: (display: ListDisplay) =>
+      unwrap(api.PUT('/api/lists/{list_id}/display', { params: { path: { list_id: list.id } }, body: { display } })),
+    onMutate: async (display: ListDisplay) => {
+      const before = queryClient.getQueryData<TodoList>(key)?.display
+      await applyToCache<TodoList>(queryClient, key, (current) => ({ ...current, display }))
+      return { before }
+    },
+    onError: (_error, _display, context) => {
+      const before = context?.before
+      if (before !== undefined) {
+        void applyToCache<TodoList>(queryClient, key, (current) => ({ ...current, display: before }))
+      }
     },
   })
 }
