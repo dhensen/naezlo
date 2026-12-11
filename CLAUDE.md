@@ -533,3 +533,14 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   build and answered on the dev server by the plugin in `vite.config.ts`), its icons are files in
   `frontend/public/`. A new icon goes in both. There is no service worker, on purpose (DECISIONS.md,
   "Installable app"); `frontend/e2e/install.spec.ts` asks Chromium whether the app can be installed.
+- List displays are each user's own: enum `ListDisplay` (`standard | dyslexia | focus`) and model
+  `ListDisplayChoice` (`models/list_display.py`, one row per user and list, none for standard),
+  `services/list_displays.py` (`list_displays`, `list_display`, `set_list_display`; no audit event, nothing
+  live). `ListOut.display` is the caller's choice; `PUT /api/lists/{id}/display` sets it (reading the list is
+  enough). UI: `DisplayChoice` in the list page's header, `useSetListDisplay` (`src/lists/hooks.ts`), labels in
+  `frontend/src/lists/displays.ts`. Dyslexia-friendly is the class `easy-read` on the list page (rules in
+  `src/index.css`, outside a layer, aimed only at the reading text marked `data-title` / `data-notes`, never
+  at a `text-*` class, which would also beat its `sm:` variant); focus is `FocusItem`
+  (`src/components/FocusItem.tsx`) in `ItemsSection`, with the normal list behind "Show all items". A display
+  never changes items or their order. Browser spec: `frontend/e2e/display.spec.ts`; with
+  `SCREENSHOT_DIR=<dir>` it also saves a picture of every display at desktop and phone width.

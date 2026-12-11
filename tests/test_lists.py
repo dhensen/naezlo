@@ -96,6 +96,7 @@ async def test_create_returns_the_list(client: AsyncClient, db_session: AsyncSes
         "description",
         "mode",
         "assignment_required",
+        "display",
         "position",
         "open_item_count",
         "role",

@@ -7,12 +7,15 @@ import { useMe } from '../auth/hooks'
 import { ActivityLog } from '../components/ActivityLog'
 import { Avatar } from '../components/Avatar'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { FocusItem } from '../components/FocusItem'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { addItem, isUnsaved, sameAssignee, useAssignees, useChangeItems, useItems } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
-import { listAllows, useList } from '../lists/hooks'
+import { DISPLAYS, displayInfo } from '../lists/displays'
+import type { ListDisplay } from '../lists/displays'
+import { listAllows, useList, useSetListDisplay } from '../lists/hooks'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import type { Organization } from '../orgs/hooks'
 import { orgPath, projectPath } from '../orgs/paths'
@@ -105,7 +108,11 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const projectIsVisible = projects.data?.some((project) => project.id === current.project_id) ?? false
 
   return (
-    <main className="flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8">
+    <main
+      className={`flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8 ${
+        current.display === 'dyslexia' ? 'easy-read' : ''
+      }`}
+    >
       <header className="flex flex-col gap-1">
         <p className="text-sm font-medium text-ink-500">
           <span className="sr-only">Project: </span>
@@ -128,15 +135,18 @@ function ListView({ organization, listId }: { organization: Organization; listId
               Assignment required
             </span>
           )}
-          {listAllows(current, 'administer') && (
-            <button
-              type="button"
-              className="ml-auto rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50"
-              onClick={() => setSharing(true)}
-            >
-              Share
-            </button>
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            <DisplayChoice list={current} />
+            {listAllows(current, 'administer') && (
+              <button
+                type="button"
+                className="min-h-9 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
+                onClick={() => setSharing(true)}
+              >
+                Share
+              </button>
+            )}
+          </div>
         </div>
         {current.description !== null && (
           <p className="break-words whitespace-pre-line text-ink-600">{current.description}</p>
@@ -169,10 +179,45 @@ const ROW_BUTTON_SIZE = 'inline-flex min-h-9 min-w-9 items-center justify-center
 const SMALL_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900 disabled:text-ink-300 disabled:hover:bg-transparent sm:size-8 sm:p-0 sm:text-ink-500`
 // The same with words in it, which need their room.
 const SMALL_TEXT_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900`
+/**
+ * How the list's page is shown to the user: their own choice, which nobody else sees. Shown
+ * to everyone who can read the list, readers included.
+ */
+function DisplayChoice({ list }: { list: TodoList }) {
+  const id = useId()
+  const setDisplay = useSetListDisplay(list)
+  const info = displayInfo(list.display)
+  return (
+    <>
+      <label htmlFor={id} className="text-sm text-ink-500">
+        Display
+      </label>
+      <select
+        id={id}
+        value={list.display}
+        title={info.explanation}
+        aria-describedby={`${id}-explanation`}
+        onChange={(event) => setDisplay.mutate(event.target.value as ListDisplay)}
+        className="select min-h-9 rounded-lg border border-ink-300 bg-white py-1 pr-8 pl-2 text-sm text-ink-800 sm:min-h-0"
+      >
+        {DISPLAYS.map((option) => (
+          <option key={option.display} value={option.display}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span id={`${id}-explanation`} className="sr-only">
+        {info.explanation} Only you see this choice.
+      </span>
+      {setDisplay.error && <span className="sr-only" role="alert">The display could not be saved.</span>}
+    </>
+  )
+}
+
 const SMALL_DANGER_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-red-300`
 // The bin of a row: quiet until the pointer is on it. At phone width it has the word, in red.
 const ROW_DELETE_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-ink-300 sm:size-8 sm:p-0 sm:text-ink-500 sm:hover:text-red-700`
-const ITEM_LIST = 'divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card'
+const ITEM_LIST = 'item-list divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card'
 
 type Direction = 'up' | 'down'
 
@@ -191,12 +236,54 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
   }
   const [title, setTitle] = useState('')
   const [doneShown, setDoneShown] = useState(false)
+  // The focus display: one item, the others behind "Show all items".
+  const focused = list.display === 'focus'
+  const [allShown, setAllShown] = useState(false)
+  const [skipped, setSkipped] = useState<string[]>([])
+  // What was added while the list is out of sight, said where the user is looking.
+  const [added, setAdded] = useState<string | null>(null)
+  // After "Done" or "Not now" the keyboard focus goes to the next item (or to "Everything is
+  // done."), so it is not lost with the button that was pressed.
+  const focusNext = useRef(false)
+  const nowTitle = useRef<HTMLHeadingElement>(null)
+  const allDone = useRef<HTMLParagraphElement>(null)
+  const allItemsId = useId()
   const addInput = useRef<HTMLInputElement>(null)
   const openList = useRef<HTMLUListElement>(null)
   const doneListId = useId()
 
   const open = items.filter((item) => item.status === 'open')
   const done = items.filter((item) => item.status === 'done')
+
+  // "Not now" puts an item behind the others for this visit only; the list's order stays.
+  const notSkipped = open.filter((item) => !skipped.includes(item.id))
+  const now = focused ? (notSkipped[0] ?? open[0]) : undefined
+  const nowIsMine =
+    now !== undefined && now.assignee !== null && sameAssignee(now.assignee, { kind: 'user', id: userId })
+  const listShown = !focused || allShown
+
+  useLayoutEffect(() => {
+    if (focusNext.current) {
+      focusNext.current = false
+      ;(nowTitle.current ?? allDone.current)?.focus()
+    }
+  }, [now?.id])
+
+  /** "Not now": the next item that was not put off yet. Once all of them were, a new round
+   * starts after this one (which may be an item from the old round, when items were done). */
+  function skip(item: Item) {
+    const putOff = notSkipped.some((candidate) => candidate.id === item.id)
+    setSkipped(!putOff ? [item.id] : notSkipped.length <= 1 ? [] : [...skipped, item.id])
+  }
+
+  /** A press on the card: the change, then the keyboard focus to what comes next. */
+  function onCard(action: () => void) {
+    return () => {
+      setAdded(null)
+      focusNext.current = true
+      action()
+    }
+  }
 
   function apply(itemChange: ItemChange) {
     setError(null)
@@ -208,6 +295,9 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
     if (title.trim() !== '') {
       apply(addItem(list.id, title))
       setTitle('')
+      if (focused && !allShown) {
+        setAdded(title.trim())
+      }
     }
     // Also after a click on "Add": ready for the next one.
     addInput.current?.focus()
@@ -289,52 +379,98 @@ function ItemsSection({ list, items, canChange }: { list: TodoList; items: Item[
           </span>
         </p>
       )}
-      {items.length > 0 && open.length === 0 && <p className="text-ink-600">Everything is done.</p>}
-      {open.length > 0 && (
-        <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
-          {open.map((item, index) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              canChange={canChange}
-              assignment={assignment}
-              onChange={apply}
-              onMove={(direction) => move(item, direction)}
-              canMoveUp={index > 0}
-              canMoveDown={index < open.length - 1}
-            />
-          ))}
-        </ul>
+      {focused && (
+        <p aria-live="polite" className={added === null ? 'sr-only' : 'text-sm text-ink-600'}>
+          {added !== null && `Added “${added}” at the end of the list.`}
+        </p>
       )}
-      {done.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            aria-expanded={doneShown}
-            aria-controls={doneListId}
-            className="flex min-h-9 items-center gap-1.5 self-start rounded-lg px-2 py-1 text-sm font-semibold text-ink-700 hover:bg-ink-100 sm:min-h-0"
-            onClick={() => setDoneShown(!doneShown)}
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className={`size-3.5 transition-transform ${doneShown ? 'rotate-90' : ''}`}
-            >
-              <path d="M6 3.5 10.5 8 6 12.5" />
-            </svg>
-            Done ({done.length})
-          </button>
-          {doneShown && (
-            <ul id={doneListId} aria-label="Done items" className={ITEM_LIST}>
-              {done.map((item) => (
-                <ItemRow key={item.id} item={item} canChange={canChange} assignment={assignment} onChange={apply} />
+      {items.length > 0 && open.length === 0 && (
+        <p ref={allDone} tabIndex={-1} className="text-ink-600 outline-none">
+          Everything is done.
+        </p>
+      )}
+      {now !== undefined && (
+        <FocusItem
+          key={now.id}
+          item={now}
+          titleRef={nowTitle}
+          waiting={open.length - 1}
+          onDone={
+            canChange && !isUnsaved(now) && (!assignment.required || nowIsMine)
+              ? onCard(() => apply({ kind: 'update', item: now, patch: { status: 'done' } }))
+              : undefined
+          }
+          onPickUp={
+            canChange && !isUnsaved(now) && assignment.required && now.assignee === null && assignment.me !== null
+              ? () => apply({ kind: 'assign', item: now, assignee: assignment.me })
+              : undefined
+          }
+          onSkip={open.length > 1 ? onCard(() => skip(now)) : undefined}
+        />
+      )}
+      {focused && items.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={allShown}
+          aria-controls={allItemsId}
+          className="flex min-h-9 items-center self-center rounded-lg px-3 py-1 text-sm font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-900"
+          onClick={() => {
+            setAdded(null)
+            setAllShown(!allShown)
+          }}
+        >
+          {allShown ? 'Hide the other items' : 'Show all items'}
+        </button>
+      )}
+      {listShown && (
+        <div id={allItemsId} className="contents">
+          {open.length > 0 && (
+            <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
+              {open.map((item, index) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  canChange={canChange}
+                  assignment={assignment}
+                  onChange={apply}
+                  onMove={(direction) => move(item, direction)}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < open.length - 1}
+                />
               ))}
             </ul>
+          )}
+          {done.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                aria-expanded={doneShown}
+                aria-controls={doneListId}
+                className="flex min-h-9 items-center gap-1.5 self-start rounded-lg px-2 py-1 text-sm font-semibold text-ink-700 hover:bg-ink-100 sm:min-h-0"
+                onClick={() => setDoneShown(!doneShown)}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={`size-3.5 transition-transform ${doneShown ? 'rotate-90' : ''}`}
+                >
+                  <path d="M6 3.5 10.5 8 6 12.5" />
+                </svg>
+                Done ({done.length})
+              </button>
+              {doneShown && (
+                <ul id={doneListId} aria-label="Done items" className={ITEM_LIST}>
+                  {done.map((item) => (
+                    <ItemRow key={item.id} item={item} canChange={canChange} assignment={assignment} onChange={apply} />
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -544,7 +680,9 @@ function ItemRow({
               onClose={() => setNotesShown(false)}
             />
           ) : (
-            <p className="text-sm break-words whitespace-pre-line text-ink-600">{item.notes}</p>
+            <p data-notes className="text-sm break-words whitespace-pre-line text-ink-600">
+              {item.notes}
+            </p>
           )}
         </div>
       )}
@@ -748,6 +886,7 @@ function EditableTitle({ item, className, onSave }: EditableTitleProps) {
           event.currentTarget.blur()
         }
       }}
+      data-title
       className="w-full rounded-lg border border-ink-300 bg-white px-1 py-0.5 text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none"
     />
   )
@@ -783,6 +922,7 @@ function NotesEditor({ item, onSave, onClose }: NotesEditorProps) {
         placeholder="Add notes…"
         value={draft ?? saved}
         onChange={(event) => setDraft(event.target.value)}
+        data-notes
         className={`text-sm ${TEXT_INPUT}`}
       />
       <div className="flex gap-2">
