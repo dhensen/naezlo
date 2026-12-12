@@ -36,7 +36,16 @@ async def test_add_and_read_comments(client: AsyncClient) -> None:
     first = await comment(client, item["id"], "  Ordered it.\nWaiting for DNS.  ")
     second = await comment(client, item["id"], "DNS is live.")
 
-    assert set(first) == {"id", "item_id", "author", "text", "created_at", "can_delete"}
+    assert set(first) == {
+        "id",
+        "item_id",
+        "author",
+        "text",
+        "agent_session",
+        "created_at",
+        "can_delete",
+    }
+    assert first["agent_session"] is None
     assert first["item_id"] == item["id"]
     assert first["author"] == {"kind": "user", "id": ada_id, "name": "Ada"}
     assert first["text"] == "Ordered it.\nWaiting for DNS."

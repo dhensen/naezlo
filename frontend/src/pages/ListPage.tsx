@@ -11,7 +11,7 @@ import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { EditListDialog } from '../components/ListDialogs'
 import { FocusItem } from '../components/FocusItem'
-import { ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
+import { ItemAgentSession, ItemComments, ItemDueDate, ItemHistory, ItemLinks } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { MyListBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ShareListDialog } from '../components/ShareDialogs'
@@ -30,6 +30,7 @@ import {
   useItems,
 } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
+import { dueLabel, formatDueDate } from '../items/due'
 import { LINKED_ITEM_PARAM } from '../items/links'
 import { DISPLAYS } from '../lists/displays'
 import type { DisplayInfo, ListDisplay } from '../lists/displays'
@@ -855,6 +856,7 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               )}
             </div>
             <div className="flex shrink-0 items-center gap-0.5 sm:col-start-2 sm:row-start-1">
+              {item.due_on !== null && <DueDate dueOn={item.due_on} done={done} />}
               {item.comment_count > 0 && (
                 <span
                   role="img"
@@ -988,6 +990,16 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               </p>
             )
           )}
+          <ItemDueDate
+            item={item}
+            canChange={canChange}
+            onSave={(dueOn) => onChange({ kind: 'update', item, patch: { due_on: dueOn } })}
+          />
+          <ItemAgentSession
+            item={item}
+            canChange={canChange}
+            onSave={(agentSession) => onChange({ kind: 'update', item, patch: { agent_session: agentSession } })}
+          />
           <ItemHistory item={item} />
           <ItemLinks item={item} />
           <ItemComments item={item} canComment={canComment} />
@@ -1058,6 +1070,35 @@ function AssigneeControl({ item, assignment, mine, onChange }: AssigneeControlPr
           Pick up
         </button>
       )}
+    </span>
+  )
+}
+
+/** The day the item is due, short ("Tomorrow", "Mon", "15 Dec"); red once an open item is overdue. */
+function DueDate({ dueOn, done }: { dueOn: string; done: boolean }) {
+  const label = dueLabel(dueOn, { done })
+  return (
+    <span
+      role="img"
+      aria-label={label.name}
+      title={`${label.name} (${formatDueDate(dueOn)})`}
+      className={`inline-flex items-center gap-1 px-1 text-xs font-medium whitespace-nowrap tabular-nums ${
+        label.overdue ? 'text-red-700' : 'text-ink-500'
+      }`}
+    >
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="size-3.5"
+      >
+        <path d="M3.5 3.5h9a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1ZM2.5 6.5h11M5.5 2v3M10.5 2v3" />
+      </svg>
+      {label.text}
     </span>
   )
 }

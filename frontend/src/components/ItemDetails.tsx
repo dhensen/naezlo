@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { useAppConfig } from '../auth/hooks'
 import { useAddComment, useComments, useDeleteComment } from '../comments/hooks'
 import type { Comment } from '../comments/hooks'
+import { formatDueDate } from '../items/due'
 import type { Item } from '../items/hooks'
 import { agentPrompt, itemUrl } from '../items/links'
 import { Avatar } from './Avatar'
@@ -73,6 +74,185 @@ export function ItemLinks({ item }: { item: Item }) {
         caption="Copy for agent"
         title="Copy a prompt that tells an agent with the MCP server to work on this item"
       />
+    </div>
+  )
+}
+
+interface ItemDueDateProps {
+  item: Item
+  /** Whether the user may change the item: then the due date is a field with "Clear". */
+  canChange: boolean
+  /** Saves the due date (`YYYY-MM-DD`); null removes it. */
+  onSave: (dueOn: string | null) => void
+}
+
+/**
+ * The day the item is due: a native date field for people who may change the item, the date
+ * as text for the others (nothing when there is none). The field saves when it loses the
+ * focus or on Enter, not on every change: typing a year fires a change for each digit.
+ */
+export function ItemDueDate({ item, canChange, onSave }: ItemDueDateProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const id = useId()
+  const due = item.due_on
+
+  if (!canChange) {
+    return due === null ? null : (
+      <p className="text-sm text-ink-600">
+        Due date: <span className="font-medium text-ink-800">{formatDueDate(due)}</span>
+      </p>
+    )
+  }
+
+  function save() {
+    // An empty or half-typed field keeps the date; "Clear" removes it.
+    if (draft !== null && draft !== '' && draft !== due) {
+      onSave(draft)
+    }
+    setDraft(null)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <label htmlFor={id} className="text-sm font-semibold text-ink-800">
+        Due date
+      </label>
+      <input
+        id={id}
+        type="date"
+        value={draft ?? due ?? ''}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            save()
+          }
+        }}
+        className={`min-h-9 ${TEXT_AREA} py-1 sm:min-h-0`}
+      />
+      {due !== null && (
+        <button
+          type="button"
+          aria-label="Clear due date"
+          className={`${QUIET_BUTTON} hover:text-red-700`}
+          onClick={() => {
+            setDraft(null)
+            onSave(null)
+          }}
+        >
+          Clear
+        </button>
+      )}
+    </div>
+  )
+}
+
+interface ItemAgentSessionProps {
+  item: Item
+  /** Whether the user may change the item: then the agent session can be edited and cleared. */
+  canChange: boolean
+  /** Saves the agent session; null removes it. */
+  onSave: (agentSession: string | null) => void
+}
+
+/**
+ * Where the agent session that works on the item can be found and resumed ("claude --resume
+ * <id> in ~/work/app on laptop"), with a copy button. Agents set it when they claim an item;
+ * people who may change the item can add, edit or clear it.
+ */
+export function ItemAgentSession({ item, canChange, onSave }: ItemAgentSessionProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const session = item.agent_session
+
+  function save(event: FormEvent) {
+    event.preventDefault()
+    const value = (draft ?? '').trim()
+    if (value !== (session ?? '')) {
+      onSave(value === '' ? null : value)
+    }
+    setDraft(null)
+  }
+
+  if (draft !== null) {
+    return (
+      <form onSubmit={save} className="flex flex-col gap-2">
+        <input
+          type="text"
+          aria-label="Agent session"
+          autoFocus
+          maxLength={500}
+          autoComplete="off"
+          placeholder="claude --resume <session id> in ~/work/app on laptop"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              setDraft(null)
+            }
+          }}
+          className={`font-mono ${TEXT_AREA}`}
+        />
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            className="min-h-9 rounded-lg bg-primary px-2.5 py-1 text-sm font-medium text-on-fill hover:bg-primary-hover sm:min-h-0"
+          >
+            Save session
+          </button>
+          <button type="button" className={QUIET_BUTTON} onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    )
+  }
+
+  if (session === null) {
+    return canChange ? (
+      <div className="-ml-2">
+        <button
+          type="button"
+          className={QUIET_BUTTON}
+          title="Where the agent session that works on this item can be found and resumed"
+          onClick={() => setDraft('')}
+        >
+          Add agent session
+        </button>
+      </div>
+    ) : null
+  }
+
+  return (
+    <div role="group" aria-label="Agent session" className="flex flex-col gap-1">
+      <h3 className="text-sm font-semibold text-ink-800">Agent session</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 rounded-lg bg-ink-100 px-2 py-1 font-mono text-xs text-ink-800 wrap-anywhere">
+          {session}
+        </code>
+        <CopyButton text={session} label="agent session" title="Copy the agent session" />
+        {canChange && (
+          <>
+            <button
+              type="button"
+              aria-label="Edit agent session"
+              className={QUIET_BUTTON}
+              onClick={() => setDraft(session)}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              aria-label="Clear agent session"
+              className={`${QUIET_BUTTON} hover:text-red-700`}
+              onClick={() => onSave(null)}
+            >
+              Clear
+            </button>
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -164,6 +344,16 @@ function CommentRow({ item, comment }: { item: Item; comment: Comment }) {
         <p data-notes className="text-sm whitespace-pre-wrap text-ink-800 wrap-anywhere">
           {comment.text}
         </p>
+        {comment.agent_session !== null && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-500">
+            <span className="min-w-0 font-mono wrap-anywhere">session: {comment.agent_session}</span>
+            <CopyButton
+              text={comment.agent_session}
+              label={`agent session of the comment by ${author.name}`}
+              title="Copy the agent session"
+            />
+          </p>
+        )}
         <ErrorMessage error={remove.error} />
         {comment.can_delete && (
           <div className="-ml-2 flex gap-1">

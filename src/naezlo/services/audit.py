@@ -11,7 +11,7 @@ import enum
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import ColumnElement, or_, select, tuple_
@@ -33,6 +33,8 @@ def _plain(value: object) -> object:
         return value.value
     if isinstance(value, uuid.UUID):
         return str(value)
+    if isinstance(value, date):
+        return value.isoformat()
     return value
 
 

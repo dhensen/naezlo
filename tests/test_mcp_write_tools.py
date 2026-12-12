@@ -81,13 +81,13 @@ async def test_every_write_tool_explains_itself(app: FastAPI, client: AsyncClien
         for name in WRITE_TOOLS
     }
     assert parameters == {
-        "add_item": ({"list_id", "title", "notes"}, ["list_id", "title"]),
-        "update_item": ({"item_id", "title", "notes"}, ["item_id"]),
-        "complete_item": ({"item_id", "comment"}, ["item_id"]),
+        "add_item": ({"list_id", "title", "notes", "session", "due_on"}, ["list_id", "title"]),
+        "update_item": ({"item_id", "title", "notes", "session", "due_on"}, ["item_id"]),
+        "complete_item": ({"item_id", "comment", "session"}, ["item_id"]),
         "reopen_item": ({"item_id"}, ["item_id"]),
         "move_item": ({"item_id", "before_item_id"}, ["item_id"]),
         "delete_item": ({"item_id"}, ["item_id"]),
-        "add_comment": ({"item_id", "text"}, ["item_id", "text"]),
+        "add_comment": ({"item_id", "text", "session"}, ["item_id", "text"]),
     }
 
 
@@ -164,7 +164,9 @@ async def test_update_item_changes_title_and_notes(
     assert same["id"] == item_id
     assert same["status"] == "open"
     assert (
-        nothing == "Error executing tool update_item: Nothing to change: pass title, notes or both."
+        nothing
+        == "Error executing tool update_item: Nothing to change: pass title, notes, session or "
+        "due_on."
     )
     [item] = await api_items(client, list_id)
     assert (item["title"], item["notes"]) == ("Dishes", None)
@@ -420,7 +422,8 @@ async def test_the_assignment_tools_explain_themselves(app: FastAPI, client: Asy
 
     for name in ASSIGNMENT_TOOLS:
         assert "editor" in (tools[name].description or ""), name
-        assert set(tools[name].input_schema["properties"]) == {"item_id"}
+        expected = {"item_id", "session"} if name == "claim_item" else {"item_id"}
+        assert set(tools[name].input_schema["properties"]) == expected
         assert tools[name].input_schema["properties"]["item_id"].get("description")
     assert "claim_item" in (tools["complete_item"].description or "")
 
@@ -534,7 +537,8 @@ async def test_add_comment_adds_a_comment_by_the_agent(
         empty = await mcp.call_tool("add_comment", {"item_id": item_id, "text": "  "})
         tools = {tool.name: tool for tool in (await mcp.list_tools()).tools}
 
-    assert set(added) == {"id", "item_id", "author", "text", "created_at"}
+    assert set(added) == {"id", "item_id", "author", "text", "agent_session", "created_at"}
+    assert added["agent_session"] is None
     assert added["item_id"] == item_id
     assert added["author"] == {"kind": "agent", "name": authorized.agent["name"]}
     assert added["text"] == "Half of them done."

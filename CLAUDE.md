@@ -629,6 +629,18 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   comment (140) and the notes preview of `get_list` (200). MCP: `get_item`, `add_comment`,
   `complete_item(item_id, comment?)` (completes first, then comments); tests in
   `tests/test_mcp_read_tools.py` / `tests/test_mcp_write_tools.py`.
+- Agent session (where an agent session can be resumed, free text): `Item.agent_session` /
+  `ItemComment.agent_session`, `ItemAgentSession` and `clean_agent_session` (`services/items.py`); MCP `session`
+  on `claim_item` (via `assign_item(..., agent_session=)`), `add_item`, `update_item`, `add_comment`,
+  `complete_item` (fills an empty item field only). What to put there is `SESSION_HINT` (`mcp_server/tools.py`) and the
+  server instructions. UI: `ItemAgentSession` in `components/ItemDetails.tsx`. Tests: `tests/test_agent_session.py`,
+  `src/pages/ItemAgentSession.test.tsx`, `frontend/e2e/item-fields.spec.ts`.
+- Due dates: `Item.due_on` (a date), `ItemDueOn` (`services/items.py`, ISO `YYYY-MM-DD` only, `ISO_DATE`); MCP
+  `due_on` text on `add_item` / `update_item` (`_due_on` in `mcp_server/tools.py`, 422 `invalid_due_on`). UI: the row
+  label `DueDate` (`ListPage.tsx`) on `dueLabel` / `formatDueDate` (`src/items/due.ts`), the field `ItemDueDate`
+  (`components/ItemDetails.tsx`, saves on blur or Enter). In vitest fake only the clock:
+  `vi.useFakeTimers({ toFake: ['Date'] })` (`src/pages/DueDates.test.tsx`). Playwright: `getByLabel('Due date',
+  { exact: true })` ("Clear due date" matches too).
 - Comments in the UI: `ItemHistory` and `ItemComments` (`components/ItemDetails.tsx`) in the row's details
   ("Details of <title>"), hooks in `src/comments/hooks.ts` (`useComments`, `commentsKey(item)` under
   `['lists', <id>, ...]`, `useAddComment`, `useDeleteComment`, which also update the item's

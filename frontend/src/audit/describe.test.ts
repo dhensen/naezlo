@@ -22,6 +22,21 @@ test.each([
   ['list.deleted', { name: 'Backlog' }, 'deleted the list "Backlog"'],
   ['item.created', { title: 'Buy milk' }, 'added "Buy milk"'],
   ['item.updated', { title: 'Buy milk', changes: {} }, 'edited "Buy milk"'],
+  [
+    'item.updated',
+    { title: 'Buy milk', changes: { due_on: { old: null, new: '2026-12-24' } } },
+    'set the due date of "Buy milk" to 24 Dec 2026',
+  ],
+  [
+    'item.updated',
+    { title: 'Buy milk', changes: { due_on: { old: '2026-12-24', new: null } } },
+    'removed the due date of "Buy milk"',
+  ],
+  [
+    'item.updated',
+    { title: 'Buy milk', changes: { due_on: { old: null, new: '2026-12-24' }, notes: { old: null, new: 'Oat' } } },
+    'edited "Buy milk"',
+  ],
   ['item.completed', { title: 'Buy milk' }, 'completed "Buy milk"'],
   ['item.reopened', { title: 'Buy milk' }, 'reopened "Buy milk"'],
   ['item.moved', { title: 'Buy milk', changes: {} }, 'moved "Buy milk"'],
@@ -88,6 +103,27 @@ test('changes: the fields of an update with the old and the new value', () => {
     { field: 'title', label: 'Title', old: '"Buy milk"', new: '"Buy oat milk"' },
     { field: 'notes', label: 'Notes', old: 'nothing', new: '"Two cartons."' },
   ])
+  const session = auditEvent(BACKLOG, 'item.updated', {
+    title: 'Buy milk',
+    changes: { agent_session: { old: null, new: 'claude --resume abc' } },
+  })
+  expect(eventChanges(session)).toEqual([
+    { field: 'agent_session', label: 'Agent session', old: 'nothing', new: '"claude --resume abc"' },
+  ])
+  // A due date changed together with something else shows as a change; alone the sentence says it.
+  const dueAndTitle = auditEvent(BACKLOG, 'item.updated', {
+    title: 'Buy milk',
+    changes: { title: { old: 'Milk', new: 'Buy milk' }, due_on: { old: '2026-12-24', new: null } },
+  })
+  expect(eventChanges(dueAndTitle)).toEqual([
+    { field: 'title', label: 'Title', old: '"Milk"', new: '"Buy milk"' },
+    { field: 'due_on', label: 'Due date', old: '24 Dec 2026', new: 'nothing' },
+  ])
+  const dueOnly = auditEvent(BACKLOG, 'item.updated', {
+    title: 'Buy milk',
+    changes: { due_on: { old: null, new: '2026-12-24' } },
+  })
+  expect(eventChanges(dueOnly)).toEqual([])
 
   const list = auditEvent(BACKLOG, 'list.updated', { name: 'Backlog', changes: { mode: { old: 'human_only', new: 'mixed' } } })
   expect(eventChanges(list)).toEqual([{ field: 'mode', label: 'Mode', old: 'Human only', new: 'Mixed' }])

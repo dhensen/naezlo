@@ -1347,11 +1347,21 @@ export interface components {
         };
         /** CommentIn */
         CommentIn: {
+            /**
+             * Agent Session
+             * @description The agent session that writes the comment, where it can be found and resumed (free text, as on an item)
+             */
+            agent_session?: string | null;
             /** Text */
             text: string;
         };
         /** CommentOut */
         CommentOut: {
+            /**
+             * Agent Session
+             * @description The agent session that wrote the comment
+             */
+            agent_session: string | null;
             author: components["schemas"]["CommentAuthorOut"];
             /**
              * Can Delete
@@ -1612,6 +1622,11 @@ export interface components {
         };
         /** ItemOut */
         ItemOut: {
+            /**
+             * Agent Session
+             * @description Where the agent session that works on the item can be found and resumed (free text, such as "claude --resume <id> in ~/work/app on laptop")
+             */
+            agent_session: string | null;
             assignee: components["schemas"]["AssigneeOut"] | null;
             /** Comment Count */
             comment_count: number;
@@ -1624,6 +1639,11 @@ export interface components {
              */
             created_at: string;
             created_by: components["schemas"]["ActorOut"];
+            /**
+             * Due On
+             * @description The day the item is due; null when it has none
+             */
+            due_on: string | null;
             /**
              * Id
              * Format: uuid
@@ -1649,9 +1669,18 @@ export interface components {
         };
         /**
          * ItemPatch
-         * @description Only the fields that are sent change. `notes: null` removes the notes.
+         * @description Only the fields that are sent change. `notes: null` removes the notes,
+         *     `agent_session: null` (or an empty string) the agent session and `due_on: null` the due
+         *     date.
          */
         ItemPatch: {
+            /** Agent Session */
+            agent_session?: string | null;
+            /**
+             * Due On
+             * @description The day the item is due, as YYYY-MM-DD; null removes it
+             */
+            due_on?: string | null;
             /** Notes */
             notes?: string | null;
             status?: components["schemas"]["ItemStatus"] | null;

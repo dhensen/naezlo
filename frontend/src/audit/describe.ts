@@ -1,4 +1,5 @@
 import { storedBackgroundLabel } from '../backgrounds/presets'
+import { formatDueDate } from '../items/due'
 import { modeInfo } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
 import { newItemsAtLabel } from '../lists/newItems'
@@ -69,6 +70,28 @@ function assignmentSentence(event: AuditEvent, item: string): string {
   return isActor(event, principal) ? `released ${item}` : `unassigned ${item} from ${name}`
 }
 
+/** The one change of an update that only changed the due date; null for any other update. */
+function dueDateOnly(event: AuditEvent): { old: unknown; new: unknown } | null {
+  const changes = event.details.changes
+  if (event.action !== 'item.updated' || !isRecord(changes)) {
+    return null
+  }
+  const fields = Object.keys(changes)
+  const change = changes.due_on
+  return fields.length === 1 && isRecord(change) ? { old: change.old, new: change.new } : null
+}
+
+/** `set the due date of "X" to 24 Dec 2026`, `removed the due date of "X"`, or `edited "X"`. */
+function updatedSentence(event: AuditEvent, item: string): string {
+  const due = dueDateOnly(event)
+  if (due === null) {
+    return `edited ${item}`
+  }
+  return typeof due.new === 'string' && due.new !== ''
+    ? `set the due date of ${item} to ${formatDueDate(due.new)}`
+    : `removed the due date of ${item}`
+}
+
 /** `deleted a comment on "X"`, naming the author when it was someone else's. */
 function deletedCommentSentence(event: AuditEvent, item: string): string {
   const author = isRecord(event.details.author) ? event.details.author : {}
@@ -128,7 +151,7 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
     case 'item.created':
       return `added ${item}`
     case 'item.updated':
-      return `edited ${item}`
+      return updatedSentence(event, item)
     case 'item.completed':
       return `completed ${item}`
     case 'item.reopened':
@@ -177,6 +200,8 @@ const FIELD_LABELS: Record<string, string> = {
   allow_personal_background: 'Own backgrounds',
   title: 'Title',
   notes: 'Notes',
+  agent_session: 'Agent session',
+  due_on: 'Due date',
   position: 'Position',
   role: 'Role',
 }
@@ -197,6 +222,9 @@ function shown(field: string, value: unknown): string {
   if (field === 'role') {
     return roleLabel(value)
   }
+  if (field === 'due_on' && typeof value === 'string') {
+    return formatDueDate(value)
+  }
   if (typeof value === 'boolean') {
     return value ? 'on' : 'off'
   }
@@ -211,6 +239,10 @@ function shown(field: string, value: unknown): string {
  * or a move, and the role of a grant that was changed (not of a new one).
  */
 export function eventChanges(event: AuditEvent): FieldChange[] {
+  if (dueDateOnly(event) !== null) {
+    // The sentence says it all ("set the due date of … to …").
+    return []
+  }
   const changes: Record<string, unknown> = isRecord(event.details.changes) ? { ...event.details.changes } : {}
   const role = event.details.role
   if (event.action.endsWith('_grant.set') && isRecord(role) && role.old !== null && role.old !== undefined) {

@@ -531,6 +531,19 @@
       },
       "CommentIn": {
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent session that writes the comment, where it can be found and resumed (free text, as on an item)",
+            "title": "Agent Session"
+          },
           "text": {
             "maxLength": 10000,
             "minLength": 1,
@@ -546,6 +559,18 @@
       },
       "CommentOut": {
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent session that wrote the comment",
+            "title": "Agent Session"
+          },
           "author": {
             "$ref": "#/components/schemas/CommentAuthorOut"
           },
@@ -579,6 +604,7 @@
           "item_id",
           "author",
           "text",
+          "agent_session",
           "created_at",
           "can_delete"
         ],
@@ -1059,6 +1085,18 @@
       },
       "ItemOut": {
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the agent session that works on the item can be found and resumed (free text, such as \"claude --resume <id> in ~/work/app on laptop\")",
+            "title": "Agent Session"
+          },
           "assignee": {
             "anyOf": [
               {
@@ -1102,6 +1140,19 @@
           },
           "created_by": {
             "$ref": "#/components/schemas/ActorOut"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the item is due; null when it has none",
+            "title": "Due On"
           },
           "id": {
             "format": "uuid",
@@ -1153,6 +1204,8 @@
           "completed_at",
           "assignee",
           "comment_count",
+          "agent_session",
+          "due_on",
           "created_at",
           "updated_at"
         ],
@@ -1160,8 +1213,33 @@
         "type": "object"
       },
       "ItemPatch": {
-        "description": "Only the fields that are sent change. `notes: null` removes the notes.",
+        "description": "Only the fields that are sent change. `notes: null` removes the notes,\n`agent_session: null` (or an empty string) the agent session and `due_on: null` the due\ndate.",
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Session"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the item is due, as YYYY-MM-DD; null removes it",
+            "title": "Due On"
+          },
           "notes": {
             "anyOf": [
               {
