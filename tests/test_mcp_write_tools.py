@@ -108,6 +108,7 @@ async def test_add_item_appends_an_open_item_made_by_the_agent(
     assert plain["position"] == 2
     assert plain["list_id"] == list_id
     assert plain["completed_at"] is None
+    assert plain["url"].endswith(f"/i/{plain['id']}")
     assert noted["notes"] == "Thursday"
     assert noted["position"] == 3
     items = await api_items(client, list_id)

@@ -54,7 +54,7 @@ def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPSer
             }
         ),
     )
-    register_tools(server, agent_context_factory(session_scope))
+    register_tools(server, agent_context_factory(session_scope, settings))
     return server
 
 

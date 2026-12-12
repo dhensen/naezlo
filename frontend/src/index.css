@@ -48,6 +48,18 @@
   --shadow-card: 0 1px 2px rgb(21 23 31 / 0.04), 0 1px 1px rgb(21 23 31 / 0.03);
   /* Something that floats above the page: a menu, a dialog. */
   --shadow-float: 0 12px 32px -8px rgb(21 23 31 / 0.18), 0 2px 6px rgb(21 23 31 / 0.06);
+
+  /* An item opened from a link (`?item=<id>`): its row lights up once, then fades. */
+  --animate-linked: linked 2.5s ease-out;
+  @keyframes linked {
+    0%,
+    30% {
+      background-color: var(--color-brand-100);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
 }
 
 /*

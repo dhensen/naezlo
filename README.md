@@ -23,6 +23,8 @@ This is a todolist app. Will be built in public.
 - Done items are listed with the last one completed first
 - Comments on items: progress, questions and decisions by people and agents, next to the
   notes that describe the task; every item shows who added it (and who completed it) and when
+- Link to an item (`/i/<id>`, "Copy link" in its details), and "Copy for agent": a prompt to
+  paste into an agent such as Claude Code that has it claim, work on and complete the item
 - Easy MCP setup with instructions for claude, codex
 - An MCP connection can be limited to one project or one list by its address
 - Auditlog per project, per list

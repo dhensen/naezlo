@@ -1,5 +1,6 @@
 """Application settings, read from environment variables and an optional `.env` file."""
 
+import uuid
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -88,6 +89,11 @@ class Settings(BaseSettings):
     def mcp_resource_url(self) -> str:
         """The MCP endpoint: the OAuth resource (RFC 8707 / RFC 9728) that tokens are issued for."""
         return f"{self.oauth_issuer}/mcp"
+
+    def item_url(self, item_id: uuid.UUID) -> str:
+        """The short link of an item: the app looks the item up and opens its list with the
+        item's details (`/i/<id>` in the frontend)."""
+        return f"{self.oauth_issuer}/i/{item_id}"
 
     @model_validator(mode="after")
     def _refuse_unsafe_production(self) -> Self:

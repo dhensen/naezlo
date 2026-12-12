@@ -5,6 +5,7 @@ import { AppLayout } from './components/AppLayout'
 import { AgentsPage } from './pages/AgentsPage'
 import { ConsentPage } from './pages/ConsentPage'
 import { HomePage } from './pages/HomePage'
+import { ItemLinkPage } from './pages/ItemLinkPage'
 import { ListPage } from './pages/ListPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -34,6 +35,8 @@ export function App() {
         </Route>
         <Route element={<AppLayout />}>
           <Route path="/" element={<HomePage />} />
+          {/* The short link of an item: it goes on to the item's list page. */}
+          <Route path="/i/:itemId" element={<ItemLinkPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

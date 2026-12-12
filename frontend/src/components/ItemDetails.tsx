@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
+import { useAppConfig } from '../auth/hooks'
 import { useAddComment, useComments, useDeleteComment } from '../comments/hooks'
 import type { Comment } from '../comments/hooks'
 import type { Item } from '../items/hooks'
+import { agentPrompt, itemUrl } from '../items/links'
 import { Avatar } from './Avatar'
+import { CopyButton } from './CopyButton'
 import { ErrorMessage } from './ErrorMessage'
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -48,6 +51,28 @@ export function ItemHistory({ item }: { item: Item }) {
       {item.status === 'done' && item.completed_by !== null && item.completed_at !== null && (
         <ByLine label="Done by" actor={item.completed_by} at={item.completed_at} />
       )}
+    </div>
+  )
+}
+
+/**
+ * "Copy link" (the item's short link, `/i/<id>` on the app's address) and "Copy for agent" (a
+ * prompt to paste into an agent with the app's MCP server, to work on this item). For everyone
+ * who can read the list.
+ */
+export function ItemLinks({ item }: { item: Item }) {
+  const config = useAppConfig()
+  // The address people use (PUBLIC_BASE_URL); this page's own until the config is there.
+  const url = itemUrl(config.data?.public_base_url ?? window.location.origin, item.id)
+  return (
+    <div className="flex flex-wrap gap-2">
+      <CopyButton text={url} label={`link to ${item.title}`} caption="Copy link" title="Copy a link to this item" />
+      <CopyButton
+        text={agentPrompt(item, url)}
+        label={`for agent: ${item.title}`}
+        caption="Copy for agent"
+        title="Copy a prompt that tells an agent with the MCP server to work on this item"
+      />
     </div>
   )
 }

@@ -142,6 +142,10 @@ class AssigneeInfo(BaseModel):
 class ItemInfo(BaseModel):
     id: uuid.UUID
     title: str
+    url: str = Field(
+        description="A link to the item in the app, for people, or for a comment that refers "
+        "to this item"
+    )
     notes: str | None
     status: ItemStatus
     assignee: AssigneeInfo | None = Field(
@@ -229,10 +233,12 @@ def _list_info(
     )
 
 
-def _item_info(item: Item, assignee: Principal | None, you: Principal) -> ItemInfo:
+def _item_info(ctx: AgentContext, item: Item, assignee: Principal | None) -> ItemInfo:
+    you = ctx.principal
     return ItemInfo(
         id=item.id,
         title=item.title,
+        url=ctx.settings.item_url(item.id),
         notes=item.notes,
         status=item.status,
         assignee=None
@@ -251,14 +257,14 @@ async def _changed_item(ctx: AgentContext, item: Item) -> ChangedItem:
     todo_list = await ctx.session.get_one(TodoList, item.list_id)
     project = await ctx.session.get_one(Project, todo_list.project_id)
     assignees = await item_assignees(ctx.session, todo_list, project, [item])
-    info = _item_info(item, assignees.get(item.id), ctx.principal)
+    info = _item_info(ctx, item, assignees.get(item.id))
     return ChangedItem(**info.model_dump(), list_id=item.list_id)
 
 
 def _list_item_info(
-    item: Item, assignee: Principal | None, you: Principal, comment_count: int
+    ctx: AgentContext, item: Item, assignee: Principal | None, comment_count: int
 ) -> ListItemInfo:
-    info = _item_info(item, assignee, you)
+    info = _item_info(ctx, item, assignee)
     preview = None if item.notes is None else shorten(item.notes, NOTES_PREVIEW_LENGTH)
     return ListItemInfo(
         **info.model_dump(exclude={"notes"}),
@@ -505,9 +511,7 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             return ListWithItems(
                 **info.model_dump(),
                 items=[
-                    _list_item_info(
-                        item, assignees.get(item.id), ctx.principal, comment_counts[item.id]
-                    )
+                    _list_item_info(ctx, item, assignees.get(item.id), comment_counts[item.id])
                     for item in items
                 ],
             )
@@ -528,7 +532,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         text: Annotated[CommentText, Field(description="The comment, 1 to 10000 characters")],
     ) -> AddedComment:
         """Add a comment to an item. Record progress, findings, questions and decisions with
-        add_comment; use update_item for the task description only. Comments cannot be
+        add_comment; use update_item for the task description only. To refer to another
+        item, put its url (from get_list or get_item) in the text. Comments cannot be
         edited. Needs the editor role on the item's list."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.COMMENT)

@@ -284,6 +284,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/items/{item_id}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Item Location Route
+         * @description Where the item is, for a link to it. 404 `Item not found` for anyone who cannot read
+         *     its list, as for the item itself.
+         */
+        get: operations["get_item_location_route_api_items__item_id__location_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items/{item_id}/move": {
         parameters: {
             query?: never;
@@ -1210,6 +1231,8 @@ export interface components {
             google_login_enabled: boolean;
             /** Mcp Url */
             mcp_url: string;
+            /** Public Base Url */
+            public_base_url: string;
         };
         /** ConsentAgentOut */
         ConsentAgentOut: {
@@ -1377,6 +1400,35 @@ export interface components {
             notes?: string | null;
             /** Title */
             title: string;
+        };
+        /**
+         * ItemLocationOut
+         * @description Where an item is: what the app's short link to an item (`/i/<id>`) needs to open the
+         *     item's list page at `/o/<organization_slug>/l/<list_id>?item=<item_id>`.
+         */
+        ItemLocationOut: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * List Id
+             * Format: uuid
+             */
+            list_id: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Slug */
+            organization_slug: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
         };
         /**
          * ItemMove
@@ -2319,6 +2371,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_location_route_api_items__item_id__location_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemLocationOut"];
                 };
             };
             /** @description Validation Error */

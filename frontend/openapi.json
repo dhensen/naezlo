@@ -500,12 +500,17 @@
           "mcp_url": {
             "title": "Mcp Url",
             "type": "string"
+          },
+          "public_base_url": {
+            "title": "Public Base Url",
+            "type": "string"
           }
         },
         "required": [
           "dev_login_enabled",
           "google_login_enabled",
           "mcp_url",
+          "public_base_url",
           "email_enabled"
         ],
         "title": "ConfigOut",
@@ -867,6 +872,44 @@
           "title"
         ],
         "title": "ItemIn",
+        "type": "object"
+      },
+      "ItemLocationOut": {
+        "description": "Where an item is: what the app's short link to an item (`/i/<id>`) needs to open the\nitem's list page at `/o/<organization_slug>/l/<list_id>?item=<item_id>`.",
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "list_id": {
+            "format": "uuid",
+            "title": "List Id",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_slug": {
+            "title": "Organization Slug",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "list_id",
+          "project_id",
+          "organization_id",
+          "organization_slug"
+        ],
+        "title": "ItemLocationOut",
         "type": "object"
       },
       "ItemMove": {
@@ -2600,6 +2643,50 @@
         "summary": "Add Comment Route",
         "tags": [
           "comments"
+        ]
+      }
+    },
+    "/api/items/{item_id}/location": {
+      "get": {
+        "description": "Where the item is, for a link to it. 404 `Item not found` for anyone who cannot read\nits list, as for the item itself.",
+        "operationId": "get_item_location_route_api_items__item_id__location_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemLocationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Item Location Route",
+        "tags": [
+          "items"
         ]
       }
     },

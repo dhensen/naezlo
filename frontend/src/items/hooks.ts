@@ -46,6 +46,17 @@ export function useItems(listId: string) {
   })
 }
 
+/**
+ * Where an item is (its list and organization), for the short link `/i/<id>`. Not under a
+ * list's key: until it is known there is no list.
+ */
+export function useItemLocation(itemId: string) {
+  return useQuery({
+    queryKey: ['items', itemId, 'location'] as const,
+    queryFn: () => unwrap(api.GET('/api/items/{item_id}/location', { params: { path: { item_id: itemId } } })),
+  })
+}
+
 /** The done items of a list, the last completed first (and in list order when at the same time). */
 export function doneItemsNewestFirst(items: Item[]): Item[] {
   const time = (item: Item) => (item.completed_at === null ? 0 : Date.parse(item.completed_at))

@@ -10,6 +10,7 @@ from httpx import AsyncClient
 from mcp import Client
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from naezlo.config import Settings
 from naezlo.models import Item, ListRole
 from tests.helpers import sign_in
 from tests.test_mcp import agent_token, grant_agent, make_list, mcp_client
@@ -431,7 +432,7 @@ async def test_get_list_gives_the_done_items_after_the_open_ones_newest_first(
 
 
 async def test_get_item_gives_the_whole_item_with_its_comments(
-    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession, settings: Settings
 ) -> None:
     authorized, token = await agent_token(client)
     list_id = await make_list(client, authorized.org_id, "Website", "mixed")
@@ -451,6 +452,8 @@ async def test_get_item_gives_the_whole_item_with_its_comments(
     ada = {"kind": "user", "name": "Ada"}
     assert item["id"] == item_id
     assert item["list_id"] == list_id
+    # The short link of the app, which opens the item's list with its details.
+    assert item["url"] == f"{settings.public_base_url.rstrip('/')}/i/{item_id}"
     assert item["notes"] == notes.strip()
     assert item["status"] == "done"
     assert item["created_by"] == ada
@@ -468,3 +471,4 @@ async def test_get_item_gives_the_whole_item_with_its_comments(
     assert len(short["notes"]) <= 201
     assert notes.startswith(short["notes"].removesuffix("…"))
     assert short["comment_count"] == 2
+    assert short["url"] == item["url"]

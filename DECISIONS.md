@@ -593,3 +593,32 @@ sharing with someone new took two visits: invite them, wait, then share.
   the Agents page on). The invitations section of the settings page does not show what an invitation
   was given.
 
+
+## Links to an item and "Copy for agent" (2026-12-12)
+
+- **Two forms**: the list page with `?item=<id>` (`/o/<slug>/l/<list id>?item=<id>`) opens that
+  item's details, scrolls the row into view and lights it up once (`animate-linked`); a done item
+  opens the "Done" section, and in the focus display the whole list is shown. An id that is not in
+  the list leaves the page as it is, with the note "That item is not in this list any more". The
+  parameter stays in the address (a reload opens the item again); nothing removes it when the
+  details are closed. The short form `/i/<id>` is what is shared: a SPA route
+  (`ItemLinkPage`) that asks `GET /api/items/{id}/location` (`{item_id, list_id, project_id,
+  organization_id, organization_slug}`, the item's read permission, so 404 `Item not found` for
+  anyone who cannot read the list) and replaces the address with the long form; a 404 is the app's
+  "Page not found". It is inside the auth guard, so a signed-out visit goes through
+  `/login?next=/i/<id>`. A route of its own rather than more fields on `ItemOut`: only the link needs
+  the organization's slug.
+- **Absolute URLs come from `PUBLIC_BASE_URL`**: `Settings.item_url(id)` on the backend, and
+  `public_base_url` in `GET /api/config` for the frontend (`itemUrl` in
+  `frontend/src/items/links.ts`; the page's own origin until the config is loaded).
+- **MCP**: every item a tool returns (`get_list` items, `get_item`, `add_item` and the other write
+  tools) has `url`, the short link. `add_comment`'s description says to put another item's `url` in
+  a comment to refer to it. Links in text are not turned into anything (no chips, no backlinks).
+- **"Copy link" and "Copy for agent"** sit in the item's details for everyone who can read the list.
+  The second copies a prompt for an agent such as Claude Code: the item's title, short link and id,
+  and what to do with the app's MCP server (named as the "Connect" panel names it, `serverName()`):
+  `claim_item`, `get_item`, comments for progress and questions (ask and stop when unclear),
+  `complete_item` with a comment that says how it knows it is done (`agentPrompt` in
+  `items/links.ts`). It does not depend on the list's mode or on whether the user may change items:
+  the agent's own access decides what it can do. `CopyButton` got a `caption` (the visible text)
+  for this; its accessible names are "Copy link to <title>" and "Copy for agent: <title>".
