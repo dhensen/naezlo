@@ -51,7 +51,8 @@ test('a Todoist export becomes a project with its lists, notes and comments', as
   const { slug } = await organization(page)
   await page.goto(`/o/${slug}`)
 
-  await page.getByRole('main').getByRole('button', { name: 'Import from Todoist' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Organization options' }).click()
+  await page.getByRole('button', { name: 'Import from Todoist…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Import from Todoist' })
   await dialog.getByLabel('Todoist CSV file').setInputFiles(EXPORT)
   await expect(dialog.getByLabel('Project name')).toHaveValue('Home')
@@ -94,7 +95,8 @@ test.describe('on a phone', () => {
     const projectId = ((await created.json()) as { id: string }).id
     await page.goto(`/o/${slug}/p/${projectId}`)
 
-    await page.getByRole('button', { name: 'Import from Todoist' }).tap()
+    await page.getByRole('button', { name: 'List options of this project' }).tap()
+    await page.getByRole('button', { name: 'Import from Todoist…' }).tap()
     const dialog = await preview(page)
     await expect(dialog.getByLabel('List for tasks outside a section')).toHaveValue('Home')
     await expectNoSidewaysScroll(page)

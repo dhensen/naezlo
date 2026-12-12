@@ -76,7 +76,8 @@ function routes(extra: Routes = {}): Routes {
 
 async function openDialog() {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-  await user.click(await screen.findByRole('button', { name: 'Import from Todoist' }))
+  await user.click(await screen.findByRole('button', { name: /^(Organization options|List options of this project)$/ }))
+  await user.click(screen.getByRole('button', { name: 'Import from Todoist…' }))
   return { user, dialog: screen.getByRole('dialog', { name: 'Import from Todoist' }) }
 }
 
@@ -187,11 +188,20 @@ test('an editor adds the lists to the project they are on', async () => {
   ])
 })
 
+test('the import is not a button of its own on the page', async () => {
+  mockApi(routes())
+  renderApp('/o/acme')
+
+  expect(await screen.findByRole('button', { name: 'Organization options' })).toBeInTheDocument()
+  expect(screen.queryByText(/Todoist/)).not.toBeInTheDocument()
+})
+
 test('viewers of a project get no import', async () => {
   const viewing = { ...HOUSE, role: 'viewer' as const }
   mockApi(routes({ [`GET /api/projects/${HOUSE.id}`]: json(viewing) }))
   renderApp(`/o/acme/p/${HOUSE.id}`)
 
   expect(await screen.findByRole('heading', { level: 1, name: 'House' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Import from Todoist' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'List options of this project' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Import from Todoist…' })).not.toBeInTheDocument()
 })

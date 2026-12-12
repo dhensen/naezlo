@@ -664,5 +664,5 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   services), routes in `api/imports.py` (multipart, `dry_run` computes the plan only). A new column or date
   form gets a test in `tests/test_todoist_csv.py` / `tests/test_todoist_dates.py`. Test fixtures are invented
   exports in the real byte format (`tests/fixtures/todoist/`, `frontend/e2e/fixtures/Home.csv`); never commit
-  a real export. UI: `components/TodoistImportDialog.tsx`, `src/imports/hooks.ts`. In vitest a jsdom `File`
+  a real export. UI: `components/TodoistImportDialog.tsx`, `src/imports/hooks.ts`, opened from a "⋯" `OptionsMenu` (`components/OptionsMenu.tsx`), never a visible button: no competitor name in plain sight. In vitest a jsdom `File`
   does not survive `Request`: read the form fields with a spy on `FormData.prototype.append`.

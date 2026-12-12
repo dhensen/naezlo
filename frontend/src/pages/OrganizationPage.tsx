@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { ErrorMessage } from '../components/ErrorMessage'
 import { NewProjectDialog } from '../components/NewProjectDialog'
+import { OptionsMenu } from '../components/OptionsMenu'
 import { TodoistImportDialog } from '../components/TodoistImportDialog'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import { projectPath } from '../orgs/paths'
@@ -23,14 +24,7 @@ export function OrganizationPage() {
     <main className="flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">{organization.name}</h1>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="rounded-lg border border-ink-300 bg-surface px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50"
-            onClick={() => setDialog('import')}
-          >
-            Import from Todoist
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
           {/* Not "New project": that is the button in the sidebar. */}
           <button
             type="button"
@@ -39,6 +33,10 @@ export function OrganizationPage() {
           >
             Create a project
           </button>
+          <OptionsMenu
+            label="Organization options"
+            items={[{ label: 'Import from Todoist…', onSelect: () => setDialog('import') }]}
+          />
         </div>
       </div>
       {projects.isPending && (

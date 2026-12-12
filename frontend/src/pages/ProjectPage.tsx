@@ -16,6 +16,7 @@ import { ModeBadge } from '../components/ModeBadge'
 import { MyProjectBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ShareProjectDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
+import { OptionsMenu } from '../components/OptionsMenu'
 import { TodoistImportDialog } from '../components/TodoistImportDialog'
 import { listAllows } from '../lists/hooks'
 import { useCurrentOrganization } from '../orgs/hooks'
@@ -181,13 +182,14 @@ function ListsSection({ project, organization }: { project: Project; organizatio
           Lists
         </h2>
         {roleAtLeast(project.role, 'editor') && (
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className={HEADER_BUTTON} onClick={() => setDialog({ kind: 'import' })}>
-              Import from Todoist
-            </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" className={PRIMARY_BUTTON} onClick={() => setDialog({ kind: 'new' })}>
               New list
             </button>
+            <OptionsMenu
+              label="List options of this project"
+              items={[{ label: 'Import from Todoist…', onSelect: () => setDialog({ kind: 'import' }) }]}
+            />
           </div>
         )}
       </div>
