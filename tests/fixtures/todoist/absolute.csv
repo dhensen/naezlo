@@ -1,0 +1,26 @@
+﻿TYPE,CONTENT,DESCRIPTION,ICON,IS_COLLAPSED,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE,DURATION,DURATION_UNIT,DEADLINE,DEADLINE_LANG,REMINDER_TYPE,REMINDER_OFFSET,REMINDER_DATE,REMINDER_DATE_LANG
+meta,view_style=list,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,
+task,"Buy paint, white and grey",,,,1,1,Ada (1000001),,13 dec,nl,Europe/Amsterdam,,,,,,,,
+task,Call the plumber,,,,2,1,Ada (1000001),,25 dec 14:30,nl,Europe/Amsterdam,,,,,,,,
+task,Water the plants,,,,3,1,Ada (1000001),,elke maandag,nl,Europe/Amsterdam,,,,,,,,
+task,Fix the fence @garden @weekend,,,,4,1,Grace (1000002),,,,Europe/Amsterdam,,,,,,,,
+task,"Plan the party 🎉, with ""cake"" and 'tea' – ünïcødé ✓","Line one with **bold**, *italic* and a [link](https://example.com/path?a=1&b=2)
+Line two, with ""quotes"", commas; and a bare URL [Example | A page about paint & walls](https://example.org)
+Line three 🌴 with `code` & <angle> chars",,,4,1,Ada (1000001),Grace (1000002),,,Europe/Amsterdam,,,,,,,,
+task,Paint the kitchen,,,,4,1,Ada (1000001),,14 dec,nl,Europe/Amsterdam,,,,,,,,
+note,"Bought the brushes, with ""soft"" bristles https://example.org",,,,,,Grace (1000002),,2026-12-12T18:04:29.498000Z,,,,,,,,,,
+task,Sand the walls,,,,2,2,Ada (1000001),,13 dec,nl,Europe/Amsterdam,,,,,,,,
+task,Fill the cracks @diy,,,,4,3,Ada (1000001),,,,Europe/Amsterdam,,,,,,,,
+task,Tape the edges,,,,4,2,Ada (1000001),,6 feb 2027,nl,Europe/Amsterdam,,,,,,,,
+task,Clean the gutters,,,,4,1,Ada (1000001),,elke 2 weken om 9:00,nl,Europe/Amsterdam,,,,,,,,
+task,Take out the bins,,,,4,1,Ada (1000001),,13 dec 08:00,nl,Europe/Amsterdam,,,,,,,,
+task,Read the meter,,,,4,1,Ada (1000001),,ooit eens,nl,Europe/Amsterdam,,,,,,,,
+,,,,,,,,,,,,,,,,,,,
+section,Garden,"Spring jobs, outside",,False,,,,,,,,,,,,,,,
+task,Mow the lawn @garden,,,,1,1,Ada (1000001),,31 dec,nl,Europe/Amsterdam,,,,,,,,
+task,Prune the roses,,,,4,1,Ada (1000001),,,,Europe/Amsterdam,,,,,,,,
+note,"Wait for the frost to pass
+then prune",,,,,,Ada (1000001),,2026-12-12T18:11:10.350000Z,,,,,,,,,,
+task,Buy gloves,,,,3,2,Ada (1000001),,12 dec,nl,Europe/Amsterdam,,,,,,,,
+,,,,,,,,,,,,,,,,,,,

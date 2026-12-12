@@ -16,6 +16,7 @@ import { ModeBadge } from '../components/ModeBadge'
 import { MyProjectBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ShareProjectDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
+import { TodoistImportDialog } from '../components/TodoistImportDialog'
 import { listAllows } from '../lists/hooks'
 import { useCurrentOrganization } from '../orgs/hooks'
 import type { Organization, Project } from '../orgs/hooks'
@@ -166,7 +167,7 @@ function openItems(count: number): string {
 const ROW_BUTTON = 'min-h-9 rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900'
 const ROW_DANGER_BUTTON = 'min-h-9 rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-red-50 hover:text-red-700'
 
-type ListDialog = { kind: 'new' } | { kind: 'edit' | 'delete'; list: TodoList }
+type ListDialog = { kind: 'new' | 'import' } | { kind: 'edit' | 'delete'; list: TodoList }
 
 function ListsSection({ project, organization }: { project: Project; organization: Organization }) {
   const lists = useProjectLists(project.id)
@@ -180,9 +181,14 @@ function ListsSection({ project, organization }: { project: Project; organizatio
           Lists
         </h2>
         {roleAtLeast(project.role, 'editor') && (
-          <button type="button" className={PRIMARY_BUTTON} onClick={() => setDialog({ kind: 'new' })}>
-            New list
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={HEADER_BUTTON} onClick={() => setDialog({ kind: 'import' })}>
+              Import from Todoist
+            </button>
+            <button type="button" className={PRIMARY_BUTTON} onClick={() => setDialog({ kind: 'new' })}>
+              New list
+            </button>
+          </div>
         )}
       </div>
       {lists.isPending && (
@@ -213,6 +219,9 @@ function ListsSection({ project, organization }: { project: Project; organizatio
         </ul>
       )}
       {dialog?.kind === 'new' && <NewListDialog project={project} onClose={close} />}
+      {dialog?.kind === 'import' && (
+        <TodoistImportDialog organization={organization} project={project} onClose={close} />
+      )}
       {dialog?.kind === 'edit' && <EditListDialog list={dialog.list} onClose={close} />}
       {dialog?.kind === 'delete' && <DeleteListDialog list={dialog.list} onClose={close} />}
     </section>

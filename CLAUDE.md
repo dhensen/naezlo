@@ -658,3 +658,11 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   translucent panel on a background), `components/BackgroundPicker.tsx`, `components/MyBackgroundDialog.tsx`,
   hooks in `src/backgrounds/hooks.ts`. Never put `backdrop-filter`, `filter` or `transform` on `<main>`: the
   dialogs inside it would then cover only the page, not the window.
+- Todoist import: `services/todoist_csv.py` (`read_export` → a `TodoistPlan` in memory, every column
+  mapped or written into the "From Todoist:" block of the notes), `services/todoist_dates.py` (`read_due`,
+  pure, all languages at once), `services/todoist_import.py` (`import_plan` writes a plan with the ordinary
+  services), routes in `api/imports.py` (multipart, `dry_run` computes the plan only). A new column or date
+  form gets a test in `tests/test_todoist_csv.py` / `tests/test_todoist_dates.py`. Test fixtures are invented
+  exports in the real byte format (`tests/fixtures/todoist/`, `frontend/e2e/fixtures/Home.csv`); never commit
+  a real export. UI: `components/TodoistImportDialog.tsx`, `src/imports/hooks.ts`. In vitest a jsdom `File`
+  does not survive `Request`: read the form fields with a spy on `FormData.prototype.append`.

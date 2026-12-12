@@ -32,6 +32,8 @@ This is a todolist app. Will be built in public.
   `claude --resume <id>` and the working directory), so people can find and resume it later
 - Link to an item (`/i/<id>`, "Copy link" in its details), and "Copy for agent": a prompt to
   paste into an agent such as Claude Code that has it claim, work on and complete the item
+- Import a project from Todoist (its CSV export): sections become lists, subtasks, comments, due
+  dates (also relative ones such as "in 3 days"), labels and priorities come along
 - Easy MCP setup with instructions for claude, codex
 - An MCP connection can be limited to one project or one list by its address
 - Auditlog per project, per list
