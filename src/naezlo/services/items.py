@@ -22,6 +22,7 @@ from naezlo.models import (
     AuditAction,
     Item,
     ItemStatus,
+    NewItemsAt,
     PrincipalKind,
     Project,
     TodoList,
@@ -287,16 +288,24 @@ async def create_item(
     title: str,
     notes: str | None = None,
 ) -> Item:
-    """Add an open item at the end of the list, created by `principal`."""
+    """Add an open item to the list, created by `principal`: at the end, or at the top (the
+    others move down one) when the list has `new_items_at` top."""
     # Two items created at the same moment must not get the same position.
     await _lock_list(session, todo_list.id)
-    last = await session.scalar(select(func.max(Item.position)).where(Item.list_id == todo_list.id))
+    if todo_list.new_items_at is NewItemsAt.TOP:
+        await _shift_positions(session, todo_list.id, 1, None, 1)
+        position = 1
+    else:
+        last = await session.scalar(
+            select(func.max(Item.position)).where(Item.list_id == todo_list.id)
+        )
+        position = 1 if last is None else last + 1
     item = Item(
         list_id=todo_list.id,
         title=title.strip(),
         notes=_clean_notes(notes),
         status=ItemStatus.OPEN,
-        position=1 if last is None else last + 1,
+        position=position,
         created_by_kind=principal.kind,
         created_by_id=principal.id,
     )

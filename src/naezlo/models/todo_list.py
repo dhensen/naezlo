@@ -17,6 +17,13 @@ class ListMode(enum.StrEnum):
     MIXED = "mixed"
 
 
+class NewItemsAt(enum.StrEnum):
+    """Where a new item of a list goes: after the last one, or before the first one."""
+
+    BOTTOM = "bottom"
+    TOP = "top"
+
+
 class TodoList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "todo_lists"
     __table_args__ = (Index("ix_todo_lists_project_id", "project_id"),)
@@ -29,6 +36,12 @@ class TodoList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # is given it) before working on it, so a person and an agent never do the same item.
     assignment_required: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
+    )
+    # Where a new item goes, whoever adds it (the UI, the API or an agent).
+    new_items_at: Mapped[NewItemsAt] = mapped_column(
+        value_enum(NewItemsAt, "new_items_at"),
+        default=NewItemsAt.BOTTOM,
+        server_default=NewItemsAt.BOTTOM.value,
     )
     # Order of the lists within their project, lowest first. Not necessarily gap-free.
     position: Mapped[int] = mapped_column(Integer)

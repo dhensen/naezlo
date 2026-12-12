@@ -98,6 +98,7 @@ export function todoList(
     description: null,
     mode: 'human_only',
     assignment_required: false,
+    new_items_at: 'bottom',
     display: 'standard',
     position: 1,
     open_item_count: 0,

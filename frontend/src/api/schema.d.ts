@@ -1298,6 +1298,8 @@ export interface components {
             mode?: components["schemas"]["ListMode"] | null;
             /** Name */
             name: string;
+            /** @default bottom */
+            new_items_at: components["schemas"]["NewItemsAt"];
         };
         /**
          * ListMode
@@ -1329,6 +1331,7 @@ export interface components {
             mode: components["schemas"]["ListMode"];
             /** Name */
             name: string;
+            new_items_at: components["schemas"]["NewItemsAt"];
             /** Open Item Count */
             open_item_count: number;
             /**
@@ -1364,6 +1367,7 @@ export interface components {
             mode?: components["schemas"]["ListMode"] | null;
             /** Name */
             name?: string | null;
+            new_items_at?: components["schemas"]["NewItemsAt"] | null;
         };
         /**
          * ListRole
@@ -1422,6 +1426,12 @@ export interface components {
             /** Slug */
             slug: string;
         };
+        /**
+         * NewItemsAt
+         * @description Where a new item of a list goes: after the last one, or before the first one.
+         * @enum {string}
+         */
+        NewItemsAt: "bottom" | "top";
         /** OrganizationIn */
         OrganizationIn: {
             /** Name */

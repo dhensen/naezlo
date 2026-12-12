@@ -1,5 +1,7 @@
 import { modeInfo } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
+import { newItemsAtLabel } from '../lists/newItems'
+import type { NewItemsAt } from '../lists/newItems'
 import type { ListRole } from '../sharing/hooks'
 import { ROLE_LABELS } from '../sharing/roles'
 import type { AuditEvent } from './hooks'
@@ -133,6 +135,7 @@ const FIELD_LABELS: Record<string, string> = {
   description: 'Description',
   mode: 'Mode',
   assignment_required: 'Assignment required',
+  new_items_at: 'New items go',
   title: 'Title',
   notes: 'Notes',
   position: 'Position',
@@ -145,6 +148,9 @@ function shown(field: string, value: unknown): string {
   }
   if (field === 'mode' && typeof value === 'string') {
     return modeInfo(value as ListMode).label
+  }
+  if (field === 'new_items_at' && typeof value === 'string') {
+    return newItemsAtLabel(value as NewItemsAt)
   }
   if (field === 'role') {
     return roleLabel(value)

@@ -401,7 +401,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
   function add(event: FormEvent) {
     event.preventDefault()
     if (title.trim() !== '') {
-      apply(addItem(list.id, title))
+      apply(addItem(list.id, title, list.new_items_at))
       setTitle('')
     }
     // Also after a click on "Add": ready for the next one.

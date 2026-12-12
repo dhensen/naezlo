@@ -1082,6 +1082,10 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "new_items_at": {
+            "$ref": "#/components/schemas/NewItemsAt",
+            "default": "bottom"
           }
         },
         "required": [
@@ -1156,6 +1160,9 @@
             "title": "Name",
             "type": "string"
           },
+          "new_items_at": {
+            "$ref": "#/components/schemas/NewItemsAt"
+          },
           "open_item_count": {
             "title": "Open Item Count",
             "type": "integer"
@@ -1196,6 +1203,7 @@
           "description",
           "mode",
           "assignment_required",
+          "new_items_at",
           "display",
           "position",
           "open_item_count",
@@ -1256,6 +1264,16 @@
               }
             ],
             "title": "Name"
+          },
+          "new_items_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewItemsAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "ListPatch",
@@ -1395,6 +1413,15 @@
         ],
         "title": "MyOrganizationOut",
         "type": "object"
+      },
+      "NewItemsAt": {
+        "description": "Where a new item of a list goes: after the last one, or before the first one.",
+        "enum": [
+          "bottom",
+          "top"
+        ],
+        "title": "NewItemsAt",
+        "type": "string"
       },
       "OrganizationIn": {
         "properties": {

@@ -90,7 +90,7 @@ test('"New list" preselects the default mode of the organization and adds the li
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(bodies).toEqual([
-    { name: 'Launch', description: 'Go live.', mode: 'human_only', assignment_required: false },
+    { name: 'Launch', description: 'Go live.', mode: 'human_only', assignment_required: false, new_items_at: 'bottom' },
   ])
   const [row] = await rows()
   expect(row).toHaveTextContent('Launch')
@@ -119,7 +119,9 @@ test('the preselected mode is Mixed in an organization with an agent, and can be
   await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
 
   await waitFor(() =>
-    expect(bodies).toEqual([{ name: 'Queue', description: null, mode: 'ai_only', assignment_required: false }]),
+    expect(bodies).toEqual([
+      { name: 'Queue', description: null, mode: 'ai_only', assignment_required: false, new_items_at: 'bottom' },
+    ]),
   )
   expect((await rows())[0]).toHaveTextContent('AI only')
 })
@@ -336,4 +338,37 @@ test('"Assignment required" is chosen for a new list and switched on an existing
   await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Assignment required' }))
   await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(patched).toEqual([{ assignment_required: true }]))
+})
+
+test('"New items go" is chosen for a new list and changed on an existing one', async () => {
+  const api = routes(WEBSITE, [BACKLOG])
+  const created: unknown[] = []
+  const patched: unknown[] = []
+  api[`POST /api/projects/${WEBSITE.id}/lists`] = async (request) => {
+    created.push(await request.json())
+    return json(todoList(WEBSITE, 'l9', 'Inbox', { new_items_at: 'top', position: 2 }), 201)
+  }
+  api[`PATCH /api/lists/${BACKLOG.id}`] = async (request) => {
+    patched.push(await request.json())
+    return json({ ...BACKLOG, new_items_at: 'top' })
+  }
+  mockApi(api)
+  renderApp(PAGE)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'New list' }))
+  let dialog = screen.getByRole('dialog', { name: 'New list' })
+  const choice = within(dialog).getByRole('combobox', { name: 'New items go' })
+  expect(choice).toHaveValue('bottom')
+  expect(choice).toHaveAccessibleDescription(/agents/)
+  await userEvent.type(within(dialog).getByLabelText('Name'), 'Inbox')
+  await userEvent.selectOptions(choice, 'At the top')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+  await waitFor(() => expect(created).toHaveLength(1))
+  expect(created[0]).toMatchObject({ name: 'Inbox', new_items_at: 'top' })
+
+  await userEvent.click(await screen.findByRole('button', { name: `Edit ${BACKLOG.name}` }))
+  dialog = screen.getByRole('dialog', { name: 'Edit list' })
+  await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'New items go' }), 'At the top')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(patched).toEqual([{ new_items_at: 'top' }]))
 })

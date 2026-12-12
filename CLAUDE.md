@@ -553,3 +553,7 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `src/components/barePage.ts` drops the top bar and sidebar), with the whole page behind "Show all items". A display
   never changes items or their order. Browser spec: `frontend/e2e/display.spec.ts`; with
   `SCREENSHOT_DIR=<dir>` it also saves a picture of every display at desktop and phone width.
+- Where new items go: `TodoList.new_items_at` (`NewItemsAt`: `bottom | top`), applied in `create_item` only
+  (at the top it shifts every item with `_shift_positions`); the UI passes `list.new_items_at` to
+  `addItem(listId, title, at)` so the optimistic item lands in the same place. Labels: `src/lists/newItems.ts`.
+  Tests: `tests/test_new_items_at.py`, `frontend/src/pages/ListOrder.test.tsx`, `frontend/e2e/list-order.spec.ts`.
