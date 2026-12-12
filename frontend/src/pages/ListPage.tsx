@@ -9,7 +9,7 @@ import { Avatar } from '../components/Avatar'
 import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { FocusItem } from '../components/FocusItem'
-import { ItemComments, ItemHistory } from '../components/ItemDetails'
+import { ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
@@ -24,6 +24,7 @@ import {
   useItems,
 } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
+import { LINKED_ITEM_PARAM } from '../items/links'
 import { DISPLAYS } from '../lists/displays'
 import type { DisplayInfo, ListDisplay } from '../lists/displays'
 import { listAllows, useList, useSetListDisplay } from '../lists/hooks'
@@ -60,7 +61,8 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const [sharing, setSharing] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   // In the focus display: whether the user asked for the whole list (and the page around it).
-  const [allShown, setAllShown] = useState(false)
+  // A link to an item (`?item=<id>`) shows the whole list, with that item's details open.
+  const [allShown, setAllShown] = useState(() => searchParams.has(LINKED_ITEM_PARAM))
 
   const notFound =
     (list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 422)) ||
@@ -357,7 +359,18 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
     me: assignees.data?.find((assignee) => assignee.kind === 'user' && assignee.id === userId) ?? null,
   }
   const [title, setTitle] = useState('')
-  const [doneShown, setDoneShown] = useState(false)
+  // A link to an item (`?item=<id>`): its details open, and the "Done" section for a done one.
+  const [searchParams] = useSearchParams()
+  const linkedId = searchParams.get(LINKED_ITEM_PARAM)
+  const linkedItem = linkedId === null ? undefined : items.find((item) => item.id === linkedId)
+  const [doneShown, setDoneShown] = useState(linkedItem?.status === 'done')
+  const [doneShownFor, setDoneShownFor] = useState(linkedId)
+  if (doneShownFor !== linkedId) {
+    setDoneShownFor(linkedId)
+    if (linkedItem?.status === 'done') {
+      setDoneShown(true)
+    }
+  }
   // The focus display: one item, the others (and adding one) behind "Show all items".
   const focused = list.display === 'focus'
   const [skipped, setSkipped] = useState<string[]>([])
@@ -477,6 +490,11 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
           Dismiss
         </button>
       </ErrorMessage>
+      {linkedId !== null && linkedItem === undefined && (
+        <p role="note" className="rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-sm text-ink-700">
+          That item is not in this list any more.
+        </p>
+      )}
       {items.length === 0 && (
         <p className="rounded-xl border border-dashed border-ink-300 px-4 py-8 text-center text-ink-600">
           This list has no items yet.
@@ -539,6 +557,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
                 <ItemRow
                   key={item.id}
                   item={item}
+                  linked={item.id === linkedId}
                   canChange={canChange}
                   canComment={canComment}
                   assignment={assignment}
@@ -579,6 +598,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
                     <ItemRow
                       key={item.id}
                       item={item}
+                      linked={item.id === linkedId}
                       canChange={canChange}
                       canComment={canComment}
                       assignment={assignment}
@@ -608,6 +628,8 @@ interface Assignment {
 
 interface ItemRowProps {
   item: Item
+  /** The item the address links to (`?item=<id>`): details open, scrolled to, lit up once. */
+  linked?: boolean
   canChange: boolean
   /** Whether the user may add a comment to the item. */
   canComment: boolean
@@ -621,6 +643,7 @@ interface ItemRowProps {
 
 function ItemRow({
   item,
+  linked = false,
   canChange,
   canComment,
   assignment,
@@ -630,7 +653,20 @@ function ItemRow({
   canMoveDown = false,
 }: ItemRowProps) {
   // The item's details under the row: its notes, who added (and completed) it, its comments.
-  const [notesShown, setNotesShown] = useState(false)
+  const [notesShown, setNotesShown] = useState(linked)
+  const [notesShownFor, setNotesShownFor] = useState(linked)
+  if (notesShownFor !== linked) {
+    setNotesShownFor(linked)
+    if (linked) {
+      setNotesShown(true)
+    }
+  }
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (linked) {
+      row.current?.scrollIntoView({ block: 'center' })
+    }
+  }, [linked])
   const [confirming, setConfirming] = useState(false)
   // At phone width moving and deleting wait behind "More"; wider screens always show them.
   const [moreShown, setMoreShown] = useState(false)
@@ -645,7 +681,11 @@ function ItemRow({
   const canTick = canChange && (done || !assignment.required || mine)
 
   return (
-    <li aria-busy={waiting || undefined} className="flex flex-col gap-2 px-3 py-3 sm:px-4">
+    <li
+      ref={row}
+      aria-busy={waiting || undefined}
+      className={`flex flex-col gap-2 px-3 py-3 sm:px-4 ${linked ? 'animate-linked first:rounded-t-xl last:rounded-b-xl' : ''}`}
+    >
       <div className="flex items-start gap-x-1">
         {canTick ? (
           // The label is the part that is pressed: 40px, around a much smaller box.
@@ -829,6 +869,7 @@ function ItemRow({
             )
           )}
           <ItemHistory item={item} />
+          <ItemLinks item={item} />
           <ItemComments item={item} canComment={canComment} />
         </div>
       )}

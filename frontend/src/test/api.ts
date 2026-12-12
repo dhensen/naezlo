@@ -154,13 +154,15 @@ export function comment(
   }
 }
 
-export const MCP_URL = 'https://todos.example.com/mcp'
+export const APP_URL = 'https://todos.example.com'
+export const MCP_URL = `${APP_URL}/mcp`
 
 export function config(overrides: Partial<AppConfig> = {}): Response {
   return json({
     dev_login_enabled: false,
     google_login_enabled: false,
     mcp_url: MCP_URL,
+    public_base_url: APP_URL,
     email_enabled: false,
     ...overrides,
   })

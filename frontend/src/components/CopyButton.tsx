@@ -6,10 +6,14 @@ interface CopyButtonProps {
   label: string
   /** Inside the dark field of the text it copies, instead of next to it. */
   embedded?: boolean
+  /** The button's text, instead of "Copy"; its accessible name must start with it. */
+  caption?: string
+  /** A tooltip that says what is copied. */
+  title?: string
 }
 
 /** Copies a text to the clipboard and says so for a moment. */
-export function CopyButton({ text, label, embedded = false }: CopyButtonProps) {
+export function CopyButton({ text, label, embedded = false, caption, title }: CopyButtonProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   useEffect(() => {
@@ -37,6 +41,7 @@ export function CopyButton({ text, label, embedded = false }: CopyButtonProps) {
     <button
       type="button"
       aria-label={`Copy ${label}`}
+      title={title}
       className={
         embedded
           ? 'min-h-9 shrink-0 rounded-md bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 focus-visible:outline-white sm:min-h-7'
@@ -44,7 +49,16 @@ export function CopyButton({ text, label, embedded = false }: CopyButtonProps) {
       }
       onClick={copy}
     >
-      <span aria-live="polite">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Select it to copy' : 'Copy'}</span>
+      <span aria-live="polite">
+        {state === 'copied'
+          ? 'Copied'
+          : state === 'failed'
+            ? // A text of its own on the page can be selected by hand; one behind a caption cannot.
+              caption === undefined
+              ? 'Select it to copy'
+              : 'Could not copy'
+            : (caption ?? 'Copy')}
+      </span>
     </button>
   )
 }

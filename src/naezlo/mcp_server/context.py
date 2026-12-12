@@ -18,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from naezlo.config import Settings
 from naezlo.db import SessionScope
 from naezlo.errors import AppError, NotFoundError
 from naezlo.mcp_scope import McpScope, McpScopeKind, current_mcp_scope
@@ -59,6 +60,8 @@ class AgentTokenVerifier:
 class AgentContext:
     principal: Principal
     session: AsyncSession
+    # For the links the tools give (`settings.item_url`).
+    settings: Settings
     # The project or list the connection's address limits it to (`naezlo.mcp_scope`).
     scope: McpScope | None = None
 
@@ -145,7 +148,7 @@ def current_principal() -> Principal:
 AgentContextFactory = Callable[[], AbstractAsyncContextManager[AgentContext]]
 
 
-def agent_context_factory(session_scope: SessionScope) -> AgentContextFactory:
+def agent_context_factory(session_scope: SessionScope, settings: Settings) -> AgentContextFactory:
     @asynccontextmanager
     async def agent_context() -> AsyncGenerator[AgentContext]:
         """The calling agent and a session whose transaction is committed when the block
@@ -157,7 +160,9 @@ def agent_context_factory(session_scope: SessionScope) -> AgentContextFactory:
             async with session_scope() as session:
                 if scope is not None:
                     await _require_scope(session, principal, scope)
-                yield AgentContext(principal=principal, session=session, scope=scope)
+                yield AgentContext(
+                    principal=principal, session=session, settings=settings, scope=scope
+                )
         except AppError as error:
             # An error the services and the permission service raise on purpose (not found,
             # not allowed, conflict): the agent gets its message as the tool's error. The

@@ -520,6 +520,12 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - Assignment in the UI: an `assign` `ItemChange` (`src/items/hooks.ts`, with `useAssignees`,
   `sameAssignee`), `AssigneeControl` in `ListPage.tsx`, the toggle in `ListFields`
   (`components/ListDialogs.tsx`). Tests: `tests/test_assignment.py`, `frontend/e2e/assignment.spec.ts`.
+- Links to an item: `/i/<id>` (`pages/ItemLinkPage.tsx`, on `GET /api/items/{id}/location`) goes on to
+  the list page with `?item=<id>` (`LINKED_ITEM_PARAM`), which opens that item's details. Build them with
+  `frontend/src/items/links.ts` (`itemUrl(publicBaseUrl, id)`, `linkedItemPath`, `agentPrompt`) and on the
+  backend with `Settings.item_url(id)`; MCP items carry it as `url` (`ctx.settings` in a tool). The copy
+  buttons are `ItemLinks` (`components/ItemDetails.tsx`); tests in `src/pages/ItemLink.test.tsx` and
+  `frontend/e2e/item-links.spec.ts` (a context with clipboard permissions).
 - Phone width (below `sm`, 640px) is a first-class layout; `frontend/e2e/mobile.spec.ts` checks it at
   375px with touch. Rules: a page never scrolls sideways (free text gets `wrap-anywhere`, not
   `break-words`); anything pressed is at least 36px in both directions below `sm` (`min-h-9 min-w-9`,

@@ -26,7 +26,7 @@ from naezlo.api.deps import (
     ListItemEditorContextDep,
 )
 from naezlo.db import SessionDep
-from naezlo.models import Item, ItemStatus, PrincipalKind, Project, TodoList
+from naezlo.models import Item, ItemStatus, Organization, PrincipalKind, Project, TodoList
 from naezlo.permissions import assignable_principals
 from naezlo.principals import Principal
 from naezlo.services.actors import Actor, actor_name, actor_names
@@ -119,6 +119,17 @@ class ItemOut(BaseModel):
     updated_at: datetime
 
 
+class ItemLocationOut(BaseModel):
+    """Where an item is: what the app's short link to an item (`/i/<id>`) needs to open the
+    item's list page at `/o/<organization_slug>/l/<list_id>?item=<item_id>`."""
+
+    item_id: uuid.UUID
+    list_id: uuid.UUID
+    project_id: uuid.UUID
+    organization_id: uuid.UUID
+    organization_slug: str
+
+
 def _assignee_out(principal: Principal) -> AssigneeOut:
     return AssigneeOut(kind=principal.kind, id=principal.id, name=principal.name)
 
@@ -194,6 +205,20 @@ async def list_assignees_route(ctx: ListContextDep, session: SessionDep) -> list
 @router.get("")
 async def get_item_route(ctx: ItemContextDep, session: SessionDep) -> ItemOut:
     return await _one_out(session, ctx, ctx.item)
+
+
+@router.get("/location")
+async def get_item_location_route(ctx: ItemContextDep, session: SessionDep) -> ItemLocationOut:
+    """Where the item is, for a link to it. 404 `Item not found` for anyone who cannot read
+    its list, as for the item itself."""
+    organization = await session.get_one(Organization, ctx.project.organization_id)
+    return ItemLocationOut(
+        item_id=ctx.item.id,
+        list_id=ctx.todo_list.id,
+        project_id=ctx.project.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+    )
 
 
 @router.patch("")

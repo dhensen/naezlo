@@ -174,6 +174,33 @@ async def test_get_one_item(client: AsyncClient) -> None:
     assert response.json() == item
 
 
+async def test_location_says_where_an_item_is(client: AsyncClient) -> None:
+    org_id, project_id, list_id, url = await ada_list(client)
+    item = await create(client, url)
+    me = (await client.get("/api/me")).json()
+    [organization] = [org for org in me["organizations"] if org["id"] == org_id]
+
+    response = await client.get(f"/api/items/{item['id']}/location")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "item_id": item["id"],
+        "list_id": list_id,
+        "project_id": project_id,
+        "organization_id": org_id,
+        "organization_slug": organization["slug"],
+    }
+
+
+async def test_location_of_an_unknown_item_is_not_found(client: AsyncClient) -> None:
+    await sign_in(client)
+
+    response = await client.get(f"/api/items/{uuid.uuid4()}/location")
+
+    assert response.status_code == 404
+    assert response.json() == ITEM_NOT_FOUND
+
+
 async def test_patch_changes_only_what_is_sent(client: AsyncClient) -> None:
     _, _, _, url = await ada_list(client)
     item = await create(client, url, notes="Ask Bob.")
@@ -381,6 +408,7 @@ async def test_without_a_role_the_items_do_not_exist(
         assert response.json() == LIST_NOT_FOUND
     for response in (
         await other_client.get(item_url),
+        await other_client.get(f"{item_url}/location"),
         await other_client.patch(item_url, json={"title": "Mine"}),
         await other_client.delete(item_url),
     ):
