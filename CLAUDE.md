@@ -616,3 +616,14 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `comment_count`). Comments are `<article>`s named "Comment by <name>"; the row's count is
   `role="img"` named "3 comments". Vitest fixture `comment(item, id, text, overrides)`; a test that opens
   an item's details mocks `GET /api/items/<id>/comments`. Browser spec: `frontend/e2e/comments.spec.ts`.
+- Backgrounds: `BackgroundPreset` / `BackgroundImage` / `ProjectBackgroundChoice` / `ListBackgroundChoice`
+  (`models/background.py`; a table with a background mixes in `BackgroundColumns` and adds `one_background()`),
+  `services/backgrounds.py` (`Background` = `PresetBackground | ImageBackground`, `background_of`,
+  `put_background`, `require_usable`, `project_background_views` / `list_background_views` for
+  `effective_background`, `choose_*_background` / `forget_*_background`), routes in `api/backgrounds.py`
+  (upload, read) and `PUT|DELETE .../my-background` in `api/projects.py` / `api/lists.py`. A new preset gets a
+  member of `BackgroundPreset` and an entry in `frontend/src/backgrounds/presets.ts` plus its light and `.dark`
+  `backdrop-<id>` rule in `src/index.css`. UI: `components/Backdrop.tsx` (wraps a page's `<main>`, which becomes a
+  translucent panel on a background), `components/BackgroundPicker.tsx`, `components/MyBackgroundDialog.tsx`,
+  hooks in `src/backgrounds/hooks.ts`. Never put `backdrop-filter`, `filter` or `transform` on `<main>`: the
+  dialogs inside it would then cover only the page, not the window.

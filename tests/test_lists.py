@@ -102,11 +102,18 @@ async def test_create_returns_the_list(client: AsyncClient, db_session: AsyncSes
         "open_item_count",
         "role",
         "actions",
+        "background",
+        "allow_personal_background",
+        "effective_background",
+        "personal_background_allowed",
+        "has_personal_background",
         "created_by",
         "created_at",
         "updated_at",
     }
     assert body["open_item_count"] == 0
+    assert body["background"] is None
+    assert body["effective_background"] is None
     assert body["role"] == "admin"
     assert body["actions"] == ["read", "change_items", "comment", "edit_list", "administer"]
     assert await db_session.get(TodoList, uuid.UUID(body["id"])) is not None

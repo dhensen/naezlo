@@ -403,6 +403,51 @@
         "title": "AuthorizationRequestOut",
         "type": "object"
       },
+      "BackgroundImageOut": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "content_type",
+          "size"
+        ],
+        "title": "BackgroundImageOut",
+        "type": "object"
+      },
+      "BackgroundPreset": {
+        "description": "The palette. The frontend draws each one (`frontend/src/backgrounds/presets.ts` and the\n`backdrop-<id>` classes in `index.css`), in a light and a dark version. The database keeps\nthe id as text, so a new colour needs no migration.",
+        "enum": [
+          "sky",
+          "mint",
+          "sand",
+          "rose",
+          "lavender",
+          "peach",
+          "sage",
+          "stone",
+          "dawn-gradient",
+          "sunset-gradient",
+          "ocean-gradient",
+          "meadow-gradient",
+          "berry-gradient",
+          "dusk-gradient"
+        ],
+        "title": "BackgroundPreset",
+        "type": "string"
+      },
       "CommentAuthorOut": {
         "description": "Who wrote a comment: their name as it is now, or as it was when they wrote it once they\nare gone.",
         "properties": {
@@ -691,6 +736,27 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ImageBackground": {
+        "description": "An image uploaded to the organization (`POST /api/orgs/{org_id}/backgrounds`).",
+        "properties": {
+          "image_id": {
+            "format": "uuid",
+            "title": "Image Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "image",
+            "default": "image",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_id"
+        ],
+        "title": "ImageBackground",
         "type": "object"
       },
       "InvitationIn": {
@@ -1277,9 +1343,38 @@
             "title": "Actions",
             "type": "array"
           },
+          "allow_personal_background": {
+            "title": "Allow Personal Background",
+            "type": "boolean"
+          },
           "assignment_required": {
             "title": "Assignment Required",
             "type": "boolean"
+          },
+          "background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
           },
           "created_at": {
             "format": "date-time",
@@ -1312,6 +1407,35 @@
           "display": {
             "$ref": "#/components/schemas/ListDisplay"
           },
+          "effective_background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Background"
+          },
+          "has_personal_background": {
+            "title": "Has Personal Background",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1335,6 +1459,10 @@
             "format": "uuid",
             "title": "Organization Id",
             "type": "string"
+          },
+          "personal_background_allowed": {
+            "title": "Personal Background Allowed",
+            "type": "boolean"
           },
           "position": {
             "title": "Position",
@@ -1373,6 +1501,11 @@
           "open_item_count",
           "role",
           "actions",
+          "background",
+          "allow_personal_background",
+          "effective_background",
+          "personal_background_allowed",
+          "has_personal_background",
           "created_by",
           "created_at",
           "updated_at"
@@ -1383,6 +1516,17 @@
       "ListPatch": {
         "description": "Only the fields that are sent change. `description: null` removes the description.",
         "properties": {
+          "allow_personal_background": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Personal Background"
+          },
           "assignment_required": {
             "anyOf": [
               {
@@ -1393,6 +1537,31 @@
               }
             ],
             "title": "Assignment Required"
+          },
+          "background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
           },
           "description": {
             "anyOf": [
@@ -1601,6 +1770,41 @@
         "title": "MembershipRole",
         "type": "string"
       },
+      "MyBackgroundIn": {
+        "description": "The caller's own background for a page (`PUT .../my-background` of a project or a\nlist); null: no background for them.",
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
+          }
+        },
+        "required": [
+          "background"
+        ],
+        "title": "MyBackgroundIn",
+        "type": "object"
+      },
       "MyOrganizationOut": {
         "properties": {
           "id": {
@@ -1653,6 +1857,25 @@
         "title": "OrganizationIn",
         "type": "object"
       },
+      "PresetBackground": {
+        "description": "A colour or gradient of the palette.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BackgroundPreset"
+          },
+          "kind": {
+            "const": "preset",
+            "default": "preset",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PresetBackground",
+        "type": "object"
+      },
       "PrincipalKind": {
         "description": "The two kinds of actor. `naezlo.principals.Principal` carries one.",
         "enum": [
@@ -1691,6 +1914,35 @@
       },
       "ProjectOut": {
         "properties": {
+          "allow_personal_background": {
+            "title": "Allow Personal Background",
+            "type": "boolean"
+          },
+          "background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1722,6 +1974,35 @@
             ],
             "title": "Description"
           },
+          "effective_background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Background"
+          },
+          "has_personal_background": {
+            "title": "Has Personal Background",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1739,6 +2020,10 @@
             "format": "uuid",
             "title": "Organization Id",
             "type": "string"
+          },
+          "personal_background_allowed": {
+            "title": "Personal Background Allowed",
+            "type": "boolean"
           },
           "role": {
             "$ref": "#/components/schemas/ProjectRole"
@@ -1759,7 +2044,12 @@
           "updated_at",
           "role",
           "default_list_mode",
-          "open_item_count"
+          "open_item_count",
+          "background",
+          "allow_personal_background",
+          "effective_background",
+          "personal_background_allowed",
+          "has_personal_background"
         ],
         "title": "ProjectOut",
         "type": "object"
@@ -1767,6 +2057,42 @@
       "ProjectPatch": {
         "description": "Only the fields that are sent change. `description: null` removes the description.",
         "properties": {
+          "allow_personal_background": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Personal Background"
+          },
+          "background": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "image": "#/components/schemas/ImageBackground",
+                    "preset": "#/components/schemas/PresetBackground"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PresetBackground"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ImageBackground"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
+          },
           "description": {
             "anyOf": [
               {
@@ -2262,6 +2588,46 @@
         "summary": "Logout",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/backgrounds/{image_id}": {
+      "get": {
+        "description": "The image, for members of its organization (404 for anyone else).",
+        "operationId": "read_background_route_api_backgrounds__image_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "The image"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Background Route",
+        "tags": [
+          "backgrounds"
         ]
       }
     },
@@ -3454,6 +3820,102 @@
         ]
       }
     },
+    "/api/lists/{list_id}/my-background": {
+      "delete": {
+        "description": "Go back to the background the list (or its project) has for everyone.",
+        "operationId": "forget_my_list_background_route_api_lists__list_id__my_background_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget My List Background Route",
+        "tags": [
+          "lists"
+        ]
+      },
+      "put": {
+        "description": "Choose your own background for the list's page, where the list (or its project, when\nthe list has no background of its own) allows that (403 `personal_background_not_allowed`\notherwise). Nobody else sees it; reading the list is enough.",
+        "operationId": "choose_my_list_background_route_api_lists__list_id__my_background_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyBackgroundIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose My List Background Route",
+        "tags": [
+          "lists"
+        ]
+      }
+    },
     "/api/me": {
       "get": {
         "operationId": "get_me_api_me_get",
@@ -3975,6 +4437,70 @@
         "summary": "Update Agent Route",
         "tags": [
           "agents"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/backgrounds": {
+      "post": {
+        "description": "Upload an image for a background: PNG, JPEG or WebP (told by its content, not its name),\nat most 5 MB (413 `image_too_large`; 415 `unsupported_image` for anything else). Any member\nmay upload; the image then belongs to the organization.",
+        "operationId": "upload_background_route_api_orgs__org_id__backgrounds_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "A PNG, JPEG or WebP image of at most 5 MB",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundImageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Background Route",
+        "tags": [
+          "backgrounds"
         ]
       }
     },
@@ -5117,6 +5643,102 @@
         "summary": "Create List Route",
         "tags": [
           "lists"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/my-background": {
+      "delete": {
+        "description": "Go back to the background the project's editors chose.",
+        "operationId": "forget_my_project_background_route_api_projects__project_id__my_background_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget My Project Background Route",
+        "tags": [
+          "projects"
+        ]
+      },
+      "put": {
+        "description": "Choose your own background for the project's page, where its editors allow that\n(403 `personal_background_not_allowed` otherwise). Nobody else sees it.",
+        "operationId": "choose_my_project_background_route_api_projects__project_id__my_background_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyBackgroundIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose My Project Background Route",
+        "tags": [
+          "projects"
         ]
       }
     },

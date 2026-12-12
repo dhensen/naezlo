@@ -6,6 +6,7 @@ from naezlo.api import (
     agents,
     audit,
     auth,
+    backgrounds,
     comments,
     config,
     invitations,
@@ -43,6 +44,8 @@ api_router.include_router(comments.item_router)
 api_router.include_router(comments.router)
 api_router.include_router(audit.project_router)
 api_router.include_router(audit.list_router)
+api_router.include_router(backgrounds.org_router)
+api_router.include_router(backgrounds.router)
 api_router.include_router(live.router)
 api_router.include_router(oauth.router)
 

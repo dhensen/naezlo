@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import type { Schemas } from '../api/client'
+import { sameBackground } from '../backgrounds/presets'
 import { useCreateList, useDeleteList, useUpdateList } from '../lists/hooks'
 import { MODES } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
@@ -11,6 +12,8 @@ import type { NewItemsAt } from '../lists/newItems'
 import type { Project } from '../orgs/hooks'
 import { projectKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
+import { BackgroundPicker } from './BackgroundPicker'
+import type { PickerValue } from './BackgroundPicker'
 import { Dialog, DIALOG_CANCEL, DIALOG_DANGER, DIALOG_INPUT, DIALOG_LABEL, DIALOG_SUBMIT } from './Dialog'
 import { ErrorMessage } from './ErrorMessage'
 import { ModeIcon } from './ModeBadge'
@@ -230,8 +233,62 @@ export function NewListDialog({ project, onClose }: { project: Project; onClose:
   )
 }
 
-/** Rename a list, change its description, its mode, whether assignment is required or where
- * new items go. Only what changed is sent. */
+/**
+ * The list's own background over the project's ("Same as project": none of its own), and with
+ * one whether each person may choose theirs. Without one, the list follows the project in that.
+ */
+function ListBackgroundFields({
+  list,
+  background,
+  allowPersonal,
+  onBackground,
+  onAllowPersonal,
+}: {
+  list: TodoList
+  background: PickerValue
+  allowPersonal: boolean
+  onBackground: (background: PickerValue) => void
+  onAllowPersonal: (allow: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <>
+      <BackgroundPicker
+        organizationId={list.organization_id}
+        value={background}
+        onChange={onBackground}
+        plainOptions={[{ value: 'none', label: 'Same as project' }]}
+      />
+      {background === 'none' ? (
+        <p className="text-xs text-ink-600">
+          The list shows the project's background, and follows the project in whether everyone may choose their own.
+        </p>
+      ) : (
+        <div className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            id={`${id}-allow`}
+            checked={allowPersonal}
+            onChange={(event) => onAllowPersonal(event.target.checked)}
+            aria-describedby={`${id}-allow-explanation`}
+            className="mt-1"
+          />
+          <div className="flex min-w-0 flex-col">
+            <label htmlFor={`${id}-allow`} className="text-sm font-medium text-ink-900">
+              Everyone may choose their own background
+            </label>
+            <p id={`${id}-allow-explanation`} className="text-xs text-ink-600">
+              For this list's page. Only they see it.
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Rename a list, change its description, its mode, whether assignment is required, where
+ * new items go or its background. Only what changed is sent. */
 export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () => void }) {
   const update = useUpdateList(list)
   const [name, setName] = useState(list.name)
@@ -239,10 +296,20 @@ export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () 
   const [mode, setMode] = useState<ListMode>(list.mode)
   const [assignmentRequired, setAssignmentRequired] = useState(list.assignment_required)
   const [newItemsAt, setNewItemsAt] = useState<NewItemsAt>(list.new_items_at)
+  const [background, setBackground] = useState<PickerValue>(list.background ?? 'none')
+  const [allowPersonal, setAllowPersonal] = useState(list.allow_personal_background)
 
   function submit(event: FormEvent) {
     event.preventDefault()
     const body: Schemas['ListPatch'] = {}
+    const chosen = typeof background === 'string' ? null : background
+    if (!sameBackground(chosen, list.background)) {
+      body.background = chosen
+    }
+    // Without a background of its own the flag does not count: it is left as it is.
+    if (chosen !== null && allowPersonal !== list.allow_personal_background) {
+      body.allow_personal_background = allowPersonal
+    }
     if (name.trim() !== list.name) {
       body.name = name
     }
@@ -279,6 +346,13 @@ export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () 
           onMode={setMode}
           onAssignmentRequired={setAssignmentRequired}
           onNewItemsAt={setNewItemsAt}
+        />
+        <ListBackgroundFields
+          list={list}
+          background={background}
+          allowPersonal={allowPersonal}
+          onBackground={setBackground}
+          onAllowPersonal={setAllowPersonal}
         />
         <ErrorMessage error={update.error} />
         <div className="flex justify-end gap-2">

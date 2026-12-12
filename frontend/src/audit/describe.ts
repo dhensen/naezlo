@@ -1,3 +1,4 @@
+import { storedBackgroundLabel } from '../backgrounds/presets'
 import { modeInfo } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
 import { newItemsAtLabel } from '../lists/newItems'
@@ -172,6 +173,8 @@ const FIELD_LABELS: Record<string, string> = {
   mode: 'Mode',
   assignment_required: 'Assignment required',
   new_items_at: 'New items go',
+  background: 'Background',
+  allow_personal_background: 'Own backgrounds',
   title: 'Title',
   notes: 'Notes',
   position: 'Position',
@@ -187,6 +190,9 @@ function shown(field: string, value: unknown): string {
   }
   if (field === 'new_items_at' && typeof value === 'string') {
     return newItemsAtLabel(value as NewItemsAt)
+  }
+  if (field === 'background' && typeof value === 'string') {
+    return storedBackgroundLabel(value)
   }
   if (field === 'role') {
     return roleLabel(value)

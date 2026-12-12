@@ -20,6 +20,8 @@ This is a todolist app. Will be built in public.
 - Assign an item to a person or an agent; a list can require assignment, so that only the
   assignee completes an item and a person and an agent never do the same work
 - Choose per list whether new items go at the bottom or at the top (also those agents add)
+- A background per project and per list: a colour or gradient of a palette, or an uploaded image;
+  where its editors allow it, each person may choose their own
 - Done items are listed with the last one completed first
 - Put items in order by dragging them (mouse, finger or keyboard), or move one to the top or the
   bottom in one press

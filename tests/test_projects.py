@@ -66,8 +66,16 @@ async def test_create_returns_the_project(client: AsyncClient, db_session: Async
         "role",
         "default_list_mode",
         "open_item_count",
+        "background",
+        "allow_personal_background",
+        "effective_background",
+        "personal_background_allowed",
+        "has_personal_background",
     }
     assert body["role"] == "admin"
+    assert body["background"] is None
+    assert body["effective_background"] is None
+    assert body["allow_personal_background"] is False
     assert body["default_list_mode"] == "human_only"
     assert await db_session.get(Project, uuid.UUID(body["id"])) is not None
 

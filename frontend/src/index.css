@@ -208,6 +208,109 @@
   font-size: 1.0625rem;
 }
 
+/*
+ * Backgrounds of projects and lists (`src/backgrounds/presets.ts`, `Backdrop`, `BackgroundPicker`).
+ * `backdrop-<id>` sets `--backdrop` to a colour or gradient of the palette, in a light and a
+ * dark version; an uploaded image sets it inline (`backdrop-image`). `backdrop-fill` draws it.
+ * The colours are soft enough that a card (white, or its dark surface) and dark text on the
+ * translucent page panel stay clear on any of them. Not in a layer, like `easy-read`.
+ */
+.backdrop-fill {
+  background: var(--backdrop) center / cover no-repeat;
+}
+
+/* A photo is darkened a little in the dark theme, so it does not glare around dark cards. */
+.dark .backdrop-fill.backdrop-image {
+  background:
+    linear-gradient(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.4)),
+    var(--backdrop) center / cover no-repeat;
+}
+
+.backdrop-sky { --backdrop: #d3e6fa; }
+.backdrop-mint { --backdrop: #cdeedf; }
+.backdrop-sand { --backdrop: #f1e4c8; }
+.backdrop-rose { --backdrop: #f6d4da; }
+.backdrop-lavender { --backdrop: #dfd9f6; }
+.backdrop-peach { --backdrop: #fbdac6; }
+.backdrop-sage { --backdrop: #d9e4cf; }
+.backdrop-stone { --backdrop: #e2dfd9; }
+.backdrop-dawn-gradient { --backdrop: linear-gradient(135deg, #fde0e3 0%, #f3e7f7 45%, #dce9fb 100%); }
+.backdrop-sunset-gradient { --backdrop: linear-gradient(135deg, #ffd3a1 0%, #f9afbd 50%, #c6b3f1 100%); }
+.backdrop-ocean-gradient { --backdrop: linear-gradient(160deg, #c1ebf4 0%, #a8c7f6 60%, #b7b3f1 100%); }
+.backdrop-meadow-gradient { --backdrop: linear-gradient(150deg, #e3f4c6 0%, #b8e5cd 55%, #a8d7e5 100%); }
+.backdrop-berry-gradient { --backdrop: linear-gradient(135deg, #f4c2da 0%, #d8b6f1 55%, #b3bff4 100%); }
+.backdrop-dusk-gradient { --backdrop: linear-gradient(180deg, #c6d0fd 0%, #f1c3d6 65%, #fce3c6 100%); }
+
+.dark .backdrop-sky { --backdrop: #1a334d; }
+.dark .backdrop-mint { --backdrop: #143d31; }
+.dark .backdrop-sand { --backdrop: #3d3222; }
+.dark .backdrop-rose { --backdrop: #47232d; }
+.dark .backdrop-lavender { --backdrop: #2d2852; }
+.dark .backdrop-peach { --backdrop: #4a2c1e; }
+.dark .backdrop-sage { --backdrop: #283426; }
+.dark .backdrop-stone { --backdrop: #2d2c29; }
+.dark .backdrop-dawn-gradient { --backdrop: linear-gradient(135deg, #4a2632 0%, #382a47 45%, #1d2c49 100%); }
+.dark .backdrop-sunset-gradient { --backdrop: linear-gradient(135deg, #573217 0%, #531e34 50%, #312358 100%); }
+.dark .backdrop-ocean-gradient { --backdrop: linear-gradient(160deg, #0e3a48 0%, #172e5a 60%, #28235e 100%); }
+.dark .backdrop-meadow-gradient { --backdrop: linear-gradient(150deg, #2b3f18 0%, #164132 55%, #153946 100%); }
+.dark .backdrop-berry-gradient { --backdrop: linear-gradient(135deg, #4d1c37 0%, #3a2156 55%, #222e5c 100%); }
+.dark .backdrop-dusk-gradient { --backdrop: linear-gradient(180deg, #1d2350 0%, #472143 65%, #4b311f 100%); }
+
+/*
+ * On a background the page's `<main>` is a translucent panel of the page colour, so the title,
+ * the tabs and the other text written straight on the page keep their contrast; cards on it
+ * keep their own surface. At phone width the panel leaves a narrow edge of the background.
+ * No `backdrop-filter` (blur): it would make the panel the box of the dialogs inside it, which
+ * then no longer cover the whole window.
+ */
+.backdrop-on > .backdrop-content > main {
+  width: calc(100% - 1rem);
+  margin-block: 0.5rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--color-ink-50) 85%, transparent);
+  box-shadow: var(--shadow-float);
+}
+
+@media (min-width: 640px) {
+  .backdrop-on > .backdrop-content > main {
+    width: calc(100% - 3rem);
+    margin-block: 1.5rem;
+  }
+}
+
+/* A swatch of the picker: a radio button that shows its background, with a tick once chosen. */
+.swatch {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  aspect-ratio: 1;
+  margin: 0;
+  border-radius: 0.5rem;
+  box-shadow: inset 0 0 0 1px rgb(21 23 31 / 0.12);
+  cursor: pointer;
+}
+
+/* In a row of eight (`swatches`), a swatch takes its column, up to 44px. */
+.swatches > .swatch {
+  width: 100%;
+  max-width: 2.75rem;
+}
+
+.swatch:checked {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+
+.swatch:checked::after {
+  content: '';
+  width: 1.125rem;
+  height: 1.125rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='9' fill='%231f1bb5'/%3E%3Cpath d='M5 9.3l2.6 2.6L13 6.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

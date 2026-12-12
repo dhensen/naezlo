@@ -28,7 +28,8 @@ async function rows() {
 }
 
 function checkedMode(dialog: HTMLElement) {
-  return within(dialog)
+  // The edit dialog also has the background's radio buttons.
+  return within(within(dialog).getByRole('group', { name: 'Mode' }))
     .getAllByRole('radio')
     .filter((radio) => (radio as HTMLInputElement).checked)
     .map((radio) => (radio as HTMLInputElement).value)
