@@ -74,7 +74,7 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   await expect(openTitles(page)).toHaveText(['Buy oat milk', 'Bake bread', 'Boil eggs'])
   await expect(page.getByRole('button', { name: 'Edit title of Buy oat milk' })).toBeFocused()
 
-  await page.getByRole('button', { name: 'Notes of Buy oat milk' }).click()
+  await page.getByRole('button', { name: 'Details of Buy oat milk' }).click()
   await page.getByRole('textbox', { name: 'Notes of Buy oat milk' }).fill('Two cartons.')
   await saved(page, 'PATCH', () => page.getByRole('button', { name: 'Save notes' }).click())
   await page.getByRole('button', { name: 'Close' }).click()
@@ -97,7 +97,7 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   // The order, the title and the notes are stored.
   await page.reload()
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Bake bread', 'Buy oat milk'])
-  await page.getByRole('button', { name: 'Notes of Buy oat milk' }).click()
+  await page.getByRole('button', { name: 'Details of Buy oat milk' }).click()
   await expect(page.getByRole('textbox', { name: 'Notes of Buy oat milk' })).toHaveValue('Two cartons.')
 
   // Complete: the item moves to the folded "Done" section, struck through.

@@ -10,6 +10,7 @@ the assignee can complete an item (409 `item_not_assigned` / `item_assigned_to_o
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import datetime
 
 from fastapi import APIRouter
@@ -25,9 +26,11 @@ from naezlo.api.deps import (
     ListItemEditorContextDep,
 )
 from naezlo.db import SessionDep
-from naezlo.models import Item, ItemStatus, PrincipalKind
+from naezlo.models import Item, ItemStatus, PrincipalKind, Project, TodoList
 from naezlo.permissions import assignable_principals
 from naezlo.principals import Principal
+from naezlo.services.actors import Actor, actor_name, actor_names
+from naezlo.services.comments import count_comments
 from naezlo.services.items import (
     ItemNotes,
     ItemTitle,
@@ -75,10 +78,12 @@ class ItemMove(BaseModel):
 
 
 class ActorOut(BaseModel):
-    """Who did something: a user or an agent."""
+    """Who did something: a user or an agent, with their name as it is now ("Removed user" /
+    "Removed agent" once they are gone)."""
 
     kind: PrincipalKind
     id: uuid.UUID
+    name: str
 
 
 class AssigneeIn(BaseModel):
@@ -108,6 +113,8 @@ class ItemOut(BaseModel):
     completed_at: datetime | None
     # Who works on the item; null when nobody does (or they lost access to the list).
     assignee: AssigneeOut | None
+    # How many comments the item has (`GET /api/items/{id}/comments`).
+    comment_count: int
     created_at: datetime
     updated_at: datetime
 
@@ -116,39 +123,57 @@ def _assignee_out(principal: Principal) -> AssigneeOut:
     return AssigneeOut(kind=principal.kind, id=principal.id, name=principal.name)
 
 
-def _item_out(item: Item, assignee: Principal | None) -> ItemOut:
-    completed_by = (
-        None
-        if item.completed_by_kind is None or item.completed_by_id is None
-        else ActorOut(kind=item.completed_by_kind, id=item.completed_by_id)
-    )
-    return ItemOut(
-        id=item.id,
-        list_id=item.list_id,
-        title=item.title,
-        notes=item.notes,
-        status=item.status,
-        position=item.position,
-        created_by=ActorOut(kind=item.created_by_kind, id=item.created_by_id),
-        completed_by=completed_by,
-        completed_at=item.completed_at,
-        assignee=None if assignee is None else _assignee_out(assignee),
-        created_at=item.created_at,
-        updated_at=item.updated_at,
-    )
+async def items_out(
+    session: AsyncSession, todo_list: TodoList, project: Project, items: Collection[Item]
+) -> list[ItemOut]:
+    """The items as the API gives them, with their assignees, the names of who created and
+    completed them and their comment counts looked up (a few queries for all of them)."""
+    assignees = await item_assignees(session, todo_list, project, items)
+    actors: list[Actor] = []
+    for item in items:
+        actors.append((item.created_by_kind, item.created_by_id))
+        if item.completed_by_kind is not None and item.completed_by_id is not None:
+            actors.append((item.completed_by_kind, item.completed_by_id))
+    names = await actor_names(session, actors)
+    comment_counts = await count_comments(session, [item.id for item in items])
+
+    def actor(kind: PrincipalKind, actor_id: uuid.UUID) -> ActorOut:
+        return ActorOut(kind=kind, id=actor_id, name=actor_name(names, kind, actor_id))
+
+    out: list[ItemOut] = []
+    for item in items:
+        assignee = assignees.get(item.id)
+        out.append(
+            ItemOut(
+                id=item.id,
+                list_id=item.list_id,
+                title=item.title,
+                notes=item.notes,
+                status=item.status,
+                position=item.position,
+                created_by=actor(item.created_by_kind, item.created_by_id),
+                completed_by=None
+                if item.completed_by_kind is None or item.completed_by_id is None
+                else actor(item.completed_by_kind, item.completed_by_id),
+                completed_at=item.completed_at,
+                assignee=None if assignee is None else _assignee_out(assignee),
+                comment_count=comment_counts[item.id],
+                created_at=item.created_at,
+                updated_at=item.updated_at,
+            )
+        )
+    return out
 
 
 async def _one_out(session: AsyncSession, ctx: ItemContext | ListContext, item: Item) -> ItemOut:
-    """The item as the API gives it, with its assignee looked up."""
-    assignees = await item_assignees(session, ctx.todo_list, ctx.project, [item])
-    return _item_out(item, assignees.get(item.id))
+    """The item as the API gives it."""
+    return (await items_out(session, ctx.todo_list, ctx.project, [item]))[0]
 
 
 @list_router.get("")
 async def list_items_route(ctx: ListContextDep, session: SessionDep) -> list[ItemOut]:
     items = await list_items(session, ctx.todo_list)
-    assignees = await item_assignees(session, ctx.todo_list, ctx.project, items)
-    return [_item_out(item, assignees.get(item.id)) for item in items]
+    return await items_out(session, ctx.todo_list, ctx.project, items)
 
 
 @list_router.post("", status_code=201)
@@ -156,7 +181,7 @@ async def create_item_route(
     body: ItemIn, ctx: ListItemEditorContextDep, session: SessionDep
 ) -> ItemOut:
     item = await create_item(session, ctx.principal, ctx.todo_list, body.title, body.notes)
-    return _item_out(item, None)
+    return await _one_out(session, ctx, item)
 
 
 @assignees_router.get("")

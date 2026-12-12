@@ -66,6 +66,16 @@ function assignmentSentence(event: AuditEvent, item: string): string {
   return isActor(event, principal) ? `released ${item}` : `unassigned ${item} from ${name}`
 }
 
+/** `deleted a comment on "X"`, naming the author when it was someone else's. */
+function deletedCommentSentence(event: AuditEvent, item: string): string {
+  const author = isRecord(event.details.author) ? event.details.author : {}
+  if (isActor(event, author)) {
+    return `deleted a comment on ${item}`
+  }
+  const name = text(author.name, author.kind === 'agent' ? 'an agent' : 'someone')
+  return `deleted a comment by ${name} on ${item}`
+}
+
 function grantSentence(event: AuditEvent, where: string): string {
   const principal = isRecord(event.details.principal) ? event.details.principal : {}
   const name = text(principal.name, principal.kind === 'agent' ? 'an agent' : 'someone')
@@ -117,6 +127,10 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
     case 'item.assigned':
     case 'item.unassigned':
       return assignmentSentence(event, item)
+    case 'item.commented':
+      return `commented on ${item}`
+    case 'item.comment_deleted':
+      return deletedCommentSentence(event, item)
     case 'project_grant.set':
     case 'project_grant.revoked':
       return grantSentence(event, 'on the project')
@@ -126,6 +140,16 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
     default:
       return `did something else (${event.action})`
   }
+}
+
+/**
+ * The start of a comment, kept by its `item.commented` event; null when there is none (also
+ * once the comment was deleted, which takes it out of the log).
+ */
+export function eventExcerpt(event: AuditEvent): string | null {
+  return event.action === 'item.commented' && typeof event.details.excerpt === 'string' && event.details.excerpt !== ''
+    ? event.details.excerpt
+    : null
 }
 
 const FIELD_LABELS: Record<string, string> = {

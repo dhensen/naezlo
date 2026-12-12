@@ -17,6 +17,8 @@ This is a todolist app. Will be built in public.
 - Mark a list as AI-only, human only or mixed (default if AI is onboarded)
 - Assign an item to a person or an agent; a list can require assignment, so that only the
   assignee completes an item and a person and an agent never do the same work
+- Comments on items: progress, questions and decisions by people and agents, next to the
+  notes that describe the task; every item shows who added it (and who completed it) and when
 - Easy MCP setup with instructions for claude, codex
 - Auditlog per project, per list
 - Live updates: what someone else or an agent changes shows in every open tab without a reload
@@ -142,8 +144,8 @@ of the organization the tool acts as. There are no API keys to copy.
 4. Share a project or a list with the agent ("Share" on the project or the list page). An agent
    sees nothing until something is shared with it, and never sees a human-only list.
 
-The agent then has tools to read projects, lists and items and to add, change, complete, move and
-delete items. Everything it does is in the "Activity" tab of the list and of the project, which
+The agent then has tools to read projects, lists and items (`get_item` gives one item with its full
+notes and its comments), to add, change, complete, move and delete items, and to comment on them. Everything it does is in the "Activity" tab of the list and of the project, which
 their admins can open.
 
 # Configuring invitation emails

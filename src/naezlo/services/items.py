@@ -37,6 +37,20 @@ ItemTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 ItemNotes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)]
 
 
+def shorten(text: str, limit: int) -> str:
+    """The text when it has at most `limit` characters, otherwise its start cut at a word
+    boundary (when there is one in the second half) with "…" added."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    # The cut falls inside a word unless the next character is a space.
+    if not text[limit].isspace():
+        boundary = max(cut.rfind(" "), cut.rfind("\n"), cut.rfind("\t"))
+        if boundary > limit // 2:
+            cut = cut[:boundary]
+    return cut.rstrip() + "…"
+
+
 def _clean_notes(notes: str | None) -> str | None:
     """Trimmed; empty notes are stored as no notes."""
     if notes is None:

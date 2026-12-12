@@ -289,7 +289,7 @@ async def test_an_agent_is_onboarded_works_refreshes_and_is_revoked(
     # What Ada sees afterwards: the item, added and completed by her agent...
     items = await client.get(f"/api/lists/{list_id}/items")
     assert items.status_code == 200, items.text
-    by_agent = {"kind": "agent", "id": agent["id"]}
+    by_agent = {"kind": "agent", "id": agent["id"], "name": agent["name"]}
     [seen] = items.json()
     assert seen["id"] == item["id"]
     assert seen["title"] == "Water the plants"

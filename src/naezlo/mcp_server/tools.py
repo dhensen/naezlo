@@ -13,6 +13,7 @@ from naezlo.errors import AppError, ConflictError, NotFoundError
 from naezlo.mcp_server.context import AgentContext, AgentContextFactory
 from naezlo.models import (
     Item,
+    ItemComment,
     ItemStatus,
     ListMode,
     Organization,
@@ -29,6 +30,8 @@ from naezlo.permissions import (
     list_access,
 )
 from naezlo.principals import Principal
+from naezlo.services.actors import actor_name, actor_names
+from naezlo.services.comments import CommentText, add_comment, count_comments, list_comments
 from naezlo.services.items import (
     ITEM_ASSIGNED_TO_OTHER,
     ITEM_NOT_ASSIGNED,
@@ -42,6 +45,7 @@ from naezlo.services.items import (
     item_assignees,
     list_items,
     move_item,
+    shorten,
     unassign_item,
     update_item,
 )
@@ -127,8 +131,21 @@ class ItemInfo(BaseModel):
     completed_at: datetime | None
 
 
+# How much of an item's notes get_list shows; get_item has all of them.
+NOTES_PREVIEW_LENGTH = 200
+
+
+class ListItemInfo(ItemInfo):
+    notes: str | None = Field(
+        description="The start of the notes (the task's description), at most "
+        f"{NOTES_PREVIEW_LENGTH} characters; call get_item for all of it"
+    )
+    notes_truncated: bool = Field(description="Whether notes is only the start of the notes")
+    comment_count: int = Field(description="How many comments the item has (see get_item)")
+
+
 class ListWithItems(ListInfo):
-    items: list[ItemInfo] = Field(
+    items: list[ListItemInfo] = Field(
         description="In position order. Without include_done only the open items; "
         "done_item_count says how many were left out"
     )
@@ -136,6 +153,30 @@ class ListWithItems(ListInfo):
 
 class ChangedItem(ItemInfo):
     list_id: uuid.UUID = Field(description="The list the item is in")
+
+
+class ActorInfo(BaseModel):
+    kind: PrincipalKind = Field(description="user: a person; agent: an AI agent")
+    name: str
+
+
+class CommentInfo(BaseModel):
+    id: uuid.UUID
+    author: ActorInfo
+    text: str
+    created_at: datetime
+
+
+class AddedComment(CommentInfo):
+    item_id: uuid.UUID = Field(description="The item the comment is on")
+
+
+class ItemDetail(ChangedItem):
+    created_by: ActorInfo = Field(description="Who added the item (created_at says when)")
+    completed_by: ActorInfo | None = Field(description="Who completed the item; null when open")
+    comments: list[CommentInfo] = Field(
+        description="Progress, findings, questions and decisions about the item, oldest first"
+    )
 
 
 class DeletedItem(BaseModel):
@@ -187,6 +228,70 @@ async def _changed_item(ctx: AgentContext, item: Item) -> ChangedItem:
     assignees = await item_assignees(ctx.session, todo_list, project, [item])
     info = _item_info(item, assignees.get(item.id), ctx.principal)
     return ChangedItem(**info.model_dump(), list_id=item.list_id)
+
+
+def _list_item_info(
+    item: Item, assignee: Principal | None, you: Principal, comment_count: int
+) -> ListItemInfo:
+    info = _item_info(item, assignee, you)
+    preview = None if item.notes is None else shorten(item.notes, NOTES_PREVIEW_LENGTH)
+    return ListItemInfo(
+        **info.model_dump(exclude={"notes"}),
+        notes=preview,
+        notes_truncated=preview != item.notes,
+        comment_count=comment_count,
+    )
+
+
+async def _comment_infos(ctx: AgentContext, comments: list[ItemComment]) -> list[CommentInfo]:
+    names = await actor_names(
+        ctx.session, [(comment.created_by_kind, comment.created_by_id) for comment in comments]
+    )
+    return [
+        CommentInfo(
+            id=comment.id,
+            author=ActorInfo(
+                kind=comment.created_by_kind,
+                name=actor_name(
+                    names, comment.created_by_kind, comment.created_by_id, comment.author_name
+                ),
+            ),
+            text=comment.text,
+            created_at=comment.created_at,
+        )
+        for comment in comments
+    ]
+
+
+async def _item_detail(ctx: AgentContext, item: Item) -> ItemDetail:
+    """The item with its full notes, who added and completed it, and its comments."""
+    changed = await _changed_item(ctx, item)
+    names = await actor_names(
+        ctx.session,
+        [(item.created_by_kind, item.created_by_id)]
+        + (
+            []
+            if item.completed_by_kind is None or item.completed_by_id is None
+            else [(item.completed_by_kind, item.completed_by_id)]
+        ),
+    )
+    completed_by = (
+        None
+        if item.completed_by_kind is None or item.completed_by_id is None
+        else ActorInfo(
+            kind=item.completed_by_kind,
+            name=actor_name(names, item.completed_by_kind, item.completed_by_id),
+        )
+    )
+    return ItemDetail(
+        **changed.model_dump(),
+        created_by=ActorInfo(
+            kind=item.created_by_kind,
+            name=actor_name(names, item.created_by_kind, item.created_by_id),
+        ),
+        completed_by=completed_by,
+        comments=await _comment_infos(ctx, await list_comments(ctx.session, item)),
+    )
 
 
 async def _project_with_lists(ctx: AgentContext, project_id: uuid.UUID) -> Project:
@@ -307,17 +412,49 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         ] = False,
     ) -> ListWithItems:
         """One todo list with its items in position order (the order to work through them).
-        By default only the open items; set include_done to also get the completed ones."""
+        By default only the open items; set include_done to also get the completed ones.
+        Each item has only the start of its notes and the number of its comments: call
+        get_item before you work on an item, for its full notes and its comments."""
         async with agent_context() as ctx:
             todo_list, project, access = await _accessible_list(ctx, list_id, ListAction.READ)
             counts = await count_items(ctx.session, [todo_list.id])
             items = await list_items(ctx.session, todo_list, include_done=include_done)
             info = _list_info(todo_list, project, access, counts[todo_list.id])
             assignees = await item_assignees(ctx.session, todo_list, project, items)
+            comment_counts = await count_comments(ctx.session, [item.id for item in items])
             return ListWithItems(
                 **info.model_dump(),
-                items=[_item_info(item, assignees.get(item.id), ctx.principal) for item in items],
+                items=[
+                    _list_item_info(
+                        item, assignees.get(item.id), ctx.principal, comment_counts[item.id]
+                    )
+                    for item in items
+                ],
             )
+
+    @server.tool()
+    async def get_item(item_id: ItemId) -> ItemDetail:  # pyright: ignore[reportUnusedFunction]
+        """One item with everything about it: its full notes (the description of the task),
+        its assignee, who added and completed it, and its comments (progress, findings,
+        questions and decisions), oldest first. Call this before you start working on an
+        item."""
+        async with agent_context() as ctx:
+            item = await _accessible_item(ctx, item_id, ListAction.READ)
+            return await _item_detail(ctx, item)
+
+    @server.tool(name="add_comment")
+    async def add_comment_tool(  # pyright: ignore[reportUnusedFunction]
+        item_id: ItemId,
+        text: Annotated[CommentText, Field(description="The comment, 1 to 10000 characters")],
+    ) -> AddedComment:
+        """Add a comment to an item. Record progress, findings, questions and decisions with
+        add_comment; use update_item for the task description only. Comments cannot be
+        edited. Needs the editor role on the item's list."""
+        async with agent_context() as ctx:
+            item = await _accessible_item(ctx, item_id, ListAction.COMMENT)
+            comment = await add_comment(ctx.session, ctx.principal, item, text)
+            (info,) = await _comment_infos(ctx, [comment])
+            return AddedComment(**info.model_dump(), item_id=item.id)
 
     @server.tool()
     async def add_item(  # pyright: ignore[reportUnusedFunction]
@@ -348,8 +485,10 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             ),
         ] = None,
     ) -> ChangedItem:
-        """Change the title or the notes of an item (or both). Needs the editor role on the
-        item's list. Use complete_item and reopen_item for the status, move_item for the place."""
+        """Change the title or the notes of an item (or both). The notes are the description
+        of the task: record progress, findings, questions and decisions with add_comment
+        instead. Needs the editor role on the item's list. Use complete_item and reopen_item
+        for the status, move_item for the place."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             if title is None and notes is None:
@@ -367,12 +506,26 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             return await _changed_item(ctx, item)
 
     @server.tool()
-    async def complete_item(item_id: ItemId) -> ChangedItem:  # pyright: ignore[reportUnusedFunction]
-        """Mark an item as done. Needs the editor role on the item's list. An item that is
-        already done stays as it is. In a list with assignment_required you must be the
-        item's assignee: call claim_item first."""
+    async def complete_item(  # pyright: ignore[reportUnusedFunction]
+        item_id: ItemId,
+        comment: Annotated[
+            CommentText | None,
+            Field(
+                description="Optional: why the item is done, added as a comment in the same "
+                'step (such as "done, deploy verified" or "superseded by <other item>")'
+            ),
+        ] = None,
+    ) -> ChangedItem:
+        """Mark an item as done, with an optional comment that says how or why. Needs the
+        editor role on the item's list. An item that is already done stays as it is. In a
+        list with assignment_required you must be the item's assignee: call claim_item
+        first. When this fails, the comment is not added either."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
+            if comment is not None:
+                await _accessible_item(ctx, item_id, ListAction.COMMENT)
+            # Completed first, so a refused completion has added nothing. One transaction:
+            # the comment is added with the completion or not at all.
             try:
                 item = await update_item(ctx.session, ctx.principal, item, status=ItemStatus.DONE)
             except ConflictError as error:
@@ -388,6 +541,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                         f"{error.detail} Leave this item to them and pick another one.",
                     ) from error
                 raise
+            if comment is not None:
+                await add_comment(ctx.session, ctx.principal, item, comment)
             return await _changed_item(ctx, item)
 
     @server.tool()
@@ -402,7 +557,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
     @server.tool()
     async def claim_item(item_id: ItemId) -> ChangedItem:  # pyright: ignore[reportUnusedFunction]
         """Pick an item up: make yourself its assignee, so people and other agents see that
-        you work on it and leave it alone. Call this before you start working on an item.
+        you work on it and leave it alone. Call this before you start working on an item
+        (and get_item for its full notes and comments).
         Needs the editor role on the item's list. Fails when someone else is the assignee;
         an item that is already yours stays as it is."""
         async with agent_context() as ctx:

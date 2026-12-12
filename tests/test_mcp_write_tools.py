@@ -1,5 +1,5 @@
 """The MCP write tools: add_item, update_item, complete_item, reopen_item, move_item,
-delete_item, claim_item and release_item."""
+delete_item, add_comment, claim_item and release_item."""
 
 import uuid
 from typing import Any
@@ -22,6 +22,7 @@ WRITE_TOOLS = (
     "reopen_item",
     "move_item",
     "delete_item",
+    "add_comment",
 )
 NEEDS_EDITOR = "This needs the editor role on the list"
 
@@ -82,10 +83,11 @@ async def test_every_write_tool_explains_itself(app: FastAPI, client: AsyncClien
     assert parameters == {
         "add_item": ({"list_id", "title", "notes"}, ["list_id", "title"]),
         "update_item": ({"item_id", "title", "notes"}, ["item_id"]),
-        "complete_item": ({"item_id"}, ["item_id"]),
+        "complete_item": ({"item_id", "comment"}, ["item_id"]),
         "reopen_item": ({"item_id"}, ["item_id"]),
         "move_item": ({"item_id", "before_item_id"}, ["item_id"]),
         "delete_item": ({"item_id"}, ["item_id"]),
+        "add_comment": ({"item_id", "text"}, ["item_id", "text"]),
     }
 
 
@@ -111,7 +113,11 @@ async def test_add_item_appends_an_open_item_made_by_the_agent(
     items = await api_items(client, list_id)
     assert [item["title"] for item in items] == ["Dishes", "Laundry", "Bins"]
     assert items[1]["id"] == plain["id"]
-    assert items[1]["created_by"] == {"kind": "agent", "id": authorized.agent["id"]}
+    assert items[1]["created_by"] == {
+        "kind": "agent",
+        "id": authorized.agent["id"],
+        "name": authorized.agent["name"],
+    }
     events = await events_since(db_session, before)
     assert [event.action for event in events] == ["item.created", "item.created"]
     for event, item in zip(events, (plain, noted), strict=True):
@@ -191,7 +197,11 @@ async def test_complete_and_reopen_item(
 
     assert done["status"] == "done"
     assert done["completed_at"] is not None
-    assert completed["completed_by"] == {"kind": "agent", "id": authorized.agent["id"]}
+    assert completed["completed_by"] == {
+        "kind": "agent",
+        "id": authorized.agent["id"],
+        "name": authorized.agent["name"],
+    }
     assert again["status"] == "done"
     assert again["completed_at"] == done["completed_at"]
     assert reopened["status"] == "open"
@@ -285,6 +295,7 @@ async def test_a_viewer_agent_gets_a_clear_permission_error_from_every_write_too
             "reopen_item": await error_of(mcp, "reopen_item", item_id=b),
             "move_item": await error_of(mcp, "move_item", item_id=b, before_item_id=a),
             "delete_item": await error_of(mcp, "delete_item", item_id=a),
+            "add_comment": await error_of(mcp, "add_comment", item_id=a, text="Hi"),
         }
 
     assert errors == {tool: f"Error executing tool {tool}: {NEEDS_EDITOR}" for tool in WRITE_TOOLS}
@@ -317,6 +328,8 @@ async def test_an_item_the_agent_cannot_see_is_not_found(
             "reopen_item": await error_of(mcp, "reopen_item", item_id=item_id),
             "move_item": await error_of(mcp, "move_item", item_id=item_id),
             "delete_item": await error_of(mcp, "delete_item", item_id=item_id),
+            "add_comment": await error_of(mcp, "add_comment", item_id=item_id, text="Hi"),
+            "get_item": await error_of(mcp, "get_item", item_id=item_id),
         }
         if hidden != "unknown":
             added = await error_of(mcp, "add_item", list_id=list_id, title="New")
@@ -500,3 +513,75 @@ async def test_in_a_list_with_assignment_required_an_agent_claims_before_it_comp
     assert "Leave this item to them" in hers
     assert (done["status"], done["assigned_to_you"]) == ("done", True)
     assert [item["status"] for item in await api_items(client, list_id)] == ["done", "open"]
+
+
+async def api_comments(client: AsyncClient, item_id: str) -> list[dict[str, Any]]:
+    response = await client.get(f"/api/items/{item_id}/comments")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_add_comment_adds_a_comment_by_the_agent(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    authorized, token, list_id = await shared_list(client, db_session)
+    item_id = await add_item(client, list_id, "Dishes")
+    before = len(await all_events(db_session))
+
+    async with mcp_client(app, token) as mcp:
+        added = await call(mcp, "add_comment", item_id=item_id, text="  Half of them done. ")
+        empty = await mcp.call_tool("add_comment", {"item_id": item_id, "text": "  "})
+        tools = {tool.name: tool for tool in (await mcp.list_tools()).tools}
+
+    assert set(added) == {"id", "item_id", "author", "text", "created_at"}
+    assert added["item_id"] == item_id
+    assert added["author"] == {"kind": "agent", "name": authorized.agent["name"]}
+    assert added["text"] == "Half of them done."
+    assert empty.is_error
+    [seen] = await api_comments(client, item_id)
+    assert (seen["id"], seen["text"]) == (added["id"], "Half of them done.")
+    assert seen["author"]["id"] == authorized.agent["id"]
+    [event] = await events_since(db_session, before)
+    assert event.action == "item.commented"
+    assert_by_agent(event, authorized)
+    assert "update_item" in (tools["add_comment"].description or "")
+    assert "add_comment" in (tools["update_item"].description or "")
+
+
+async def test_complete_item_with_a_comment_does_both(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    authorized, token, list_id = await shared_list(client, db_session)
+    item_id = await add_item(client, list_id, "Deploy")
+    before = len(await all_events(db_session))
+
+    async with mcp_client(app, token) as mcp:
+        done = await call(mcp, "complete_item", item_id=item_id, comment="Deploy verified.")
+
+    assert done["status"] == "done"
+    [said] = await api_comments(client, item_id)
+    assert said["text"] == "Deploy verified."
+    events = await events_since(db_session, before)
+    assert [event.action for event in events] == ["item.completed", "item.commented"]
+    for event in events:
+        assert_by_agent(event, authorized)
+
+
+async def test_a_refused_completion_adds_no_comment(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    _, token, list_id = await shared_list(client, db_session)
+    await require_assignment(client, list_id)
+    item_id = await add_item(client, list_id, "Laundry")
+    await assign_to_ada(client, item_id)
+    before = len(await all_events(db_session))
+
+    async with mcp_client(app, token) as mcp:
+        error = await error_of(mcp, "complete_item", item_id=item_id, comment="It is done.")
+        # Suggesting it is done instead: a comment on someone else's item is fine.
+        await call(mcp, "add_comment", item_id=item_id, text="I think this is done.")
+
+    assert "This item is assigned to Ada" in error
+    assert [c["text"] for c in await api_comments(client, item_id)] == ["I think this is done."]
+    assert [e.action for e in await events_since(db_session, before)] == ["item.commented"]
+    assert [item["status"] for item in await api_items(client, list_id)] == ["open"]

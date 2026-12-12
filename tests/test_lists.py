@@ -107,7 +107,7 @@ async def test_create_returns_the_list(client: AsyncClient, db_session: AsyncSes
     }
     assert body["open_item_count"] == 0
     assert body["role"] == "admin"
-    assert body["actions"] == ["read", "change_items", "edit_list", "administer"]
+    assert body["actions"] == ["read", "change_items", "comment", "edit_list", "administer"]
     assert await db_session.get(TodoList, uuid.UUID(body["id"])) is not None
 
 

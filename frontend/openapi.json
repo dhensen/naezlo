@@ -12,7 +12,7 @@
         "type": "string"
       },
       "ActorOut": {
-        "description": "Who did something: a user or an agent.",
+        "description": "Who did something: a user or an agent, with their name as it is now (\"Removed user\" /\n\"Removed agent\" once they are gone).",
         "properties": {
           "id": {
             "format": "uuid",
@@ -21,11 +21,16 @@
           },
           "kind": {
             "$ref": "#/components/schemas/PrincipalKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
           }
         },
         "required": [
           "kind",
-          "id"
+          "id",
+          "name"
         ],
         "title": "ActorOut",
         "type": "object"
@@ -396,6 +401,86 @@
           "agents"
         ],
         "title": "AuthorizationRequestOut",
+        "type": "object"
+      },
+      "CommentAuthorOut": {
+        "description": "Who wrote a comment: their name as it is now, or as it was when they wrote it once they\nare gone.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
+        "title": "CommentAuthorOut",
+        "type": "object"
+      },
+      "CommentIn": {
+        "properties": {
+          "text": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "CommentIn",
+        "type": "object"
+      },
+      "CommentOut": {
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/CommentAuthorOut"
+          },
+          "can_delete": {
+            "description": "Whether the caller may delete the comment",
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "author",
+          "text",
+          "created_at",
+          "can_delete"
+        ],
+        "title": "CommentOut",
         "type": "object"
       },
       "ConfigOut": {
@@ -788,6 +873,10 @@
               }
             ]
           },
+          "comment_count": {
+            "title": "Comment Count",
+            "type": "integer"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -867,6 +956,7 @@
           "completed_by",
           "completed_at",
           "assignee",
+          "comment_count",
           "created_at",
           "updated_at"
         ],
@@ -928,6 +1018,7 @@
         "enum": [
           "read",
           "change_items",
+          "comment",
           "edit_list",
           "administer"
         ],
@@ -1888,6 +1979,43 @@
         ]
       }
     },
+    "/api/comments/{comment_id}": {
+      "delete": {
+        "description": "Delete a comment: its author or an admin of the list (403 for anyone else who can read\nthe list).",
+        "operationId": "delete_comment_route_api_comments__comment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Comment Route",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
     "/api/config": {
       "get": {
         "operationId": "get_config_api_config_get",
@@ -2130,6 +2258,105 @@
         "summary": "Assign Item Route",
         "tags": [
           "items"
+        ]
+      }
+    },
+    "/api/items/{item_id}/comments": {
+      "get": {
+        "description": "The comments of the item, oldest first.",
+        "operationId": "list_comments_route_api_items__item_id__comments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommentOut"
+                  },
+                  "title": "Response List Comments Route Api Items  Item Id  Comments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Comments Route",
+        "tags": [
+          "comments"
+        ]
+      },
+      "post": {
+        "operationId": "add_comment_route_api_items__item_id__comments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Comment Route",
+        "tags": [
+          "comments"
         ]
       }
     },

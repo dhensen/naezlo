@@ -60,7 +60,7 @@ test('on a phone the projects are on the start page and a list is worked through
   // What is pressed is big enough for a thumb.
   for (const target of [
     page.getByRole('checkbox', { name: 'Mark Buy milk as done' }).locator('xpath=..'),
-    page.getByRole('button', { name: 'Notes of Buy milk' }),
+    page.getByRole('button', { name: 'Details of Buy milk' }),
     page.getByRole('button', { name: 'More actions for Buy milk' }),
     page.getByRole('button', { name: 'Open navigation' }),
   ]) {

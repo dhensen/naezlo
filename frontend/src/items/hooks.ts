@@ -10,6 +10,12 @@ export type Item = Schemas['ItemOut']
 /** Someone an item is or can be assigned to: a person or an agent. */
 export type Assignee = Schemas['AssigneeOut']
 
+/** The signed-in user, as a change they make shows them before the server answers. */
+export interface Actor {
+  id: string
+  name: string
+}
+
 export function sameAssignee(one: Pick<Assignee, 'kind' | 'id'>, other: Pick<Assignee, 'kind' | 'id'>): boolean {
   return one.kind === other.kind && one.id === other.id
 }
@@ -66,7 +72,7 @@ function renumbered(items: Item[]): Item[] {
   return items.map((item, index) => (item.position === index + 1 ? item : { ...item, position: index + 1 }))
 }
 
-function patched(item: Item, patch: Schemas['ItemPatch'], userId: string): Item {
+function patched(item: Item, patch: Schemas['ItemPatch'], user: Actor): Item {
   const next = { ...item }
   if (patch.title != null) {
     next.title = patch.title.trim()
@@ -78,7 +84,7 @@ function patched(item: Item, patch: Schemas['ItemPatch'], userId: string): Item 
     const done = patch.status === 'done'
     next.status = patch.status
     next.completed_at = done ? new Date().toISOString() : null
-    next.completed_by = done ? { kind: 'user', id: userId } : null
+    next.completed_by = done ? { kind: 'user', id: user.id, name: user.name } : null
   }
   return next
 }
@@ -88,7 +94,7 @@ function patched(item: Item, patch: Schemas['ItemPatch'], userId: string): Item 
  * `saved`, the server's answer, it is the confirmed one. Applying a change twice gives the
  * same list, so confirming is safe whatever happened to the cache in between.
  */
-export function applyItemChange(items: Item[], change: ItemChange, userId: string, saved?: Item): Item[] {
+export function applyItemChange(items: Item[], change: ItemChange, user: Actor, saved?: Item): Item[] {
   switch (change.kind) {
     case 'add': {
       const added: Item = saved ?? {
@@ -98,10 +104,11 @@ export function applyItemChange(items: Item[], change: ItemChange, userId: strin
         notes: null,
         status: 'open',
         position: items.length + 1,
-        created_by: { kind: 'user', id: userId },
+        created_by: { kind: 'user', id: user.id, name: user.name },
         completed_by: null,
         completed_at: null,
         assignee: null,
+        comment_count: 0,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }
@@ -111,7 +118,7 @@ export function applyItemChange(items: Item[], change: ItemChange, userId: strin
         : [...items, added]
     }
     case 'update':
-      return items.map((item) => (item.id === change.item.id ? (saved ?? patched(item, change.patch, userId)) : item))
+      return items.map((item) => (item.id === change.item.id ? (saved ?? patched(item, change.patch, user)) : item))
     case 'move': {
       const moved = items.find((item) => item.id === change.item.id)
       if (moved === undefined) {
@@ -176,7 +183,7 @@ async function send(change: ItemChange): Promise<Item | undefined> {
  * rejects a change the items go back to what they were, `onError` gets the error and the
  * list is fetched again, which also settles any change that was still waiting.
  */
-export function useChangeItems(list: TodoList, userId: string, onError: (error: unknown) => void) {
+export function useChangeItems(list: TodoList, user: Actor, onError: (error: unknown) => void) {
   const queryClient = useQueryClient()
   const queryKey = itemsKey(list.id)
   return useMutation({
@@ -187,11 +194,11 @@ export function useChangeItems(list: TodoList, userId: string, onError: (error: 
       // A fetch that is under way predates the change and would undo it on the screen.
       await queryClient.cancelQueries({ queryKey, exact: true })
       const previous = queryClient.getQueryData<Item[]>(queryKey)
-      queryClient.setQueryData<Item[]>(queryKey, (items) => items && applyItemChange(items, change, userId))
+      queryClient.setQueryData<Item[]>(queryKey, (items) => items && applyItemChange(items, change, user))
       return { previous }
     },
     onSuccess: (saved, change) => {
-      queryClient.setQueryData<Item[]>(queryKey, (items) => items && applyItemChange(items, change, userId, saved))
+      queryClient.setQueryData<Item[]>(queryKey, (items) => items && applyItemChange(items, change, user, saved))
     },
     onError: async (error, _change, context) => {
       if (context?.previous !== undefined) {

@@ -89,7 +89,7 @@ async def test_create_returns_the_item(client: AsyncClient, db_session: AsyncSes
     assert body["notes"] == "Ask Bob."
     assert body["status"] == "open"
     assert body["position"] == 1
-    assert body["created_by"] == {"kind": "user", "id": ada_id}
+    assert body["created_by"] == {"kind": "user", "id": ada_id, "name": "Ada"}
     assert body["completed_by"] is None
     assert body["completed_at"] is None
     assert body["created_at"]
@@ -220,7 +220,7 @@ async def test_complete_and_reopen(client: AsyncClient, db_session: AsyncSession
     assert response.status_code == 200, response.text
     done = response.json()
     assert done["status"] == "done"
-    assert done["completed_by"] == {"kind": "user", "id": ada_id}
+    assert done["completed_by"] == {"kind": "user", "id": ada_id, "name": "Ada"}
     assert done["completed_at"] is not None
     assert (await client.get(item_url)).json() == done
     row = await db_session.get(Item, uuid.UUID(item["id"]))
@@ -255,7 +255,7 @@ async def test_completing_a_done_item_keeps_the_first_completion(
 
     assert response.status_code == 200
     assert response.json()["title"] == "Renamed"
-    assert response.json()["completed_by"] == {"kind": "user", "id": ada_id}
+    assert response.json()["completed_by"] == {"kind": "user", "id": ada_id, "name": "Ada"}
     assert response.json()["completed_at"] == done["completed_at"]
 
 
@@ -268,7 +268,7 @@ async def test_completion_records_who_did_it(
 
     response = await other_client.patch(f"/api/items/{item['id']}", json={"status": "done"})
 
-    assert response.json()["completed_by"] == {"kind": "user", "id": grace_id}
+    assert response.json()["completed_by"] == {"kind": "user", "id": grace_id, "name": "Grace"}
     assert response.json()["created_by"] == item["created_by"]
 
 
@@ -298,8 +298,8 @@ async def test_service_records_an_agent_as_the_actor(
     assert [i.title for i in await list_items(db_session, todo_list)] == ["By Ada", "By Claude"]
 
     body = (await client.get(url)).json()[1]
-    assert body["created_by"] == {"kind": "agent", "id": str(agent.id)}
-    assert body["completed_by"] == {"kind": "agent", "id": str(agent.id)}
+    assert body["created_by"] == {"kind": "agent", "id": str(agent.id), "name": agent.name}
+    assert body["completed_by"] == {"kind": "agent", "id": str(agent.id), "name": agent.name}
 
 
 async def test_delete(client: AsyncClient, db_session: AsyncSession) -> None:
@@ -358,7 +358,7 @@ async def test_editor_can_do_everything(
     grace_id = await join(db_session, other_client, org_id, project_id, ProjectRole.EDITOR)
 
     item = await create(other_client, url, "Mine")
-    assert item["created_by"] == {"kind": "user", "id": grace_id}
+    assert item["created_by"] == {"kind": "user", "id": grace_id, "name": "Grace"}
     item_url = f"/api/items/{item['id']}"
     assert (await other_client.patch(item_url, json={"title": "Ours"})).status_code == 200
     assert (await other_client.delete(item_url)).status_code == 204
@@ -414,7 +414,7 @@ async def test_list_only_editor_can_work_on_items(
     item = await create(other_client, url, "Mine")
     response = await other_client.patch(f"/api/items/{item['id']}", json={"status": "done"})
     assert response.status_code == 200
-    assert response.json()["completed_by"] == {"kind": "user", "id": grace_id}
+    assert response.json()["completed_by"] == {"kind": "user", "id": grace_id, "name": "Grace"}
 
 
 async def test_unknown_ids_and_signed_out(client: AsyncClient) -> None:

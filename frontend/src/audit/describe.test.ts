@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import { ACME, ADA, auditEvent, project, todoList } from '../test/api'
-import { describeEvent, eventChanges } from './describe'
+import { describeEvent, eventChanges, eventExcerpt } from './describe'
 
 const WEBSITE = project(ACME, 'p1', 'Website')
 const BACKLOG = todoList(WEBSITE, 'l1', 'Backlog')
@@ -28,6 +28,9 @@ test.each([
   ['item.assigned', { title: 'Buy milk', assignee: ADA_ACTOR, previous_assignee: GRACE }, 'picked up "Buy milk"'],
   ['item.unassigned', { title: 'Buy milk', previous_assignee: GRACE }, 'unassigned "Buy milk" from Grace Hopper'],
   ['item.unassigned', { title: 'Buy milk', previous_assignee: ADA_ACTOR }, 'released "Buy milk"'],
+  ['item.commented', { title: 'Buy milk', comment_id: 'c1', excerpt: 'Oat milk?' }, 'commented on "Buy milk"'],
+  ['item.comment_deleted', { title: 'Buy milk', comment_id: 'c1', author: ADA_ACTOR }, 'deleted a comment on "Buy milk"'],
+  ['item.comment_deleted', { title: 'Buy milk', comment_id: 'c1', author: GRACE }, 'deleted a comment by Grace Hopper on "Buy milk"'],
   ['project_grant.set', { principal: GRACE, role: { old: null, new: 'editor' } }, 'gave Grace Hopper the role Editor on the project'],
   ['project_grant.set', { principal: GRACE, role: { old: 'viewer', new: 'editor' } }, 'changed the role of Grace Hopper on the project'],
   ['project_grant.revoked', { principal: GRACE, role: 'editor' }, 'removed the role Editor of Grace Hopper on the project'],
@@ -84,4 +87,11 @@ test('changes: the fields of an update with the old and the new value', () => {
   const fresh = auditEvent(BACKLOG, 'list_grant.set', { principal: GRACE, role: { old: null, new: 'viewer' } })
   expect(eventChanges(fresh)).toEqual([])
   expect(eventChanges(auditEvent(BACKLOG, 'item.completed', { title: 'Buy milk' }))).toEqual([])
+})
+
+test('excerpt: the start of a comment, while the comment exists', () => {
+  expect(eventExcerpt(auditEvent(BACKLOG, 'item.commented', { title: 'Buy milk', excerpt: 'Oat milk?' }))).toBe('Oat milk?')
+  // A deleted comment's event has no excerpt any more.
+  expect(eventExcerpt(auditEvent(BACKLOG, 'item.commented', { title: 'Buy milk', comment_id: 'c1' }))).toBeNull()
+  expect(eventExcerpt(auditEvent(BACKLOG, 'item.created', { title: 'Buy milk', excerpt: 'x' }))).toBeNull()
 })
