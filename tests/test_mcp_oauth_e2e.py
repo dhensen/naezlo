@@ -317,3 +317,63 @@ async def test_an_agent_is_onboarded_works_refreshes_and_is_revoked(
         assert event["details"]["title"] == "Water the plants"
     for event in events[:2]:
         assert event["actor"]["id"] == me["user"]["id"]
+
+
+async def test_a_client_given_a_project_address_is_onboarded_for_that_project(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    """The same flow from a constrained address (`/mcp/p/<project id>`): the challenge and
+    the metadata name that address, and the session sees only the project."""
+    me = await sign_in(client, EMAIL)
+    org_id = me["organizations"][0]["id"]
+    agent = await create_agent(client, org_id, "Claude")
+    list_id = await make_list(client, org_id, "Chores", "mixed")
+    project_id = (await client.get(f"/api/lists/{list_id}")).json()["project_id"]
+    shared = await client.put(
+        f"/api/projects/{project_id}/grants",
+        json={"principal_kind": "agent", "principal_id": agent["id"], "role": "editor"},
+    )
+    assert shared.status_code in (200, 201), shared.text
+    scoped_url = f"{MCP_URL}/p/{project_id}"
+
+    browser = Browser(client, agent["id"])
+    storage = MemoryStorage()
+    provider = OAuthClientProvider(
+        server_url=scoped_url,
+        client_metadata=OAuthClientMetadata(
+            client_name="Claude Code",
+            redirect_uris=[AnyUrl(REDIRECT_URI)],
+            token_endpoint_auth_method="none",
+        ),
+        storage=storage,
+        redirect_handler=browser.open,
+        callback_handler=browser.callback,
+    )
+    requests: list[tuple[str, str, int]] = []
+
+    async def record(response: httpx2.Response) -> None:
+        requests.append((response.request.method, response.request.url.path, response.status_code))
+
+    async with running(app), mcp_http(app) as http:
+        http.auth = provider
+        http.event_hooks["response"].append(record)
+        async with Client(streamable_http_client(scoped_url, http_client=http)) as mcp:
+            tools = {tool.name for tool in (await mcp.list_tools()).tools}
+            who = await call(mcp, "whoami")
+            created = await call(mcp, "create_list", name="Release steps")
+
+    path = f"/mcp/p/{project_id}"
+    assert requests[:6] == [
+        ("POST", path, 401),
+        ("GET", f"/.well-known/oauth-protected-resource{path}", 200),
+        ("GET", "/.well-known/oauth-authorization-server", 200),
+        ("POST", "/register", 201),
+        ("POST", "/token", 200),
+        ("POST", path, 200),
+    ]
+    [asked] = browser.opened
+    assert asked["resource"] == scoped_url
+    assert "list_projects" not in tools
+    assert who["agent_id"] == agent["id"]
+    assert who["limited_to"] == {"kind": "project", "id": project_id, "name": "Chores project"}
+    assert created["project"]["id"] == project_id

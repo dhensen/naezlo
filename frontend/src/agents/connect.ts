@@ -34,6 +34,28 @@ export function serverName(appName: string = APP_NAME): string {
   return name === '' ? 'todos' : name
 }
 
+/** Where a connection is limited to (see "MCP path constraints" in DECISIONS.md). */
+export interface ConnectionLimit {
+  projectId: string
+  projectName: string
+}
+
+/**
+ * The MCP server URL for a connection limited to one project (`/mcp/p/<id>`), or the
+ * organization-wide one. A list has its own address too (`/mcp/l/<id>`), not offered here.
+ */
+export function scopedMcpUrl(mcpUrl: string, limit?: ConnectionLimit): string {
+  return limit ? `${mcpUrl}/p/${limit.projectId}` : mcpUrl
+}
+
+/**
+ * The server name for a connection: the product's, plus the project's name when it is limited
+ * to one, so it can sit next to the organization-wide server in the same tool.
+ */
+export function limitedServerName(limit?: ConnectionLimit, appName: string = APP_NAME): string {
+  return serverName(limit ? `${appName} ${limit.projectName}` : appName)
+}
+
 export function clientGuides(mcpUrl: string, name: string = serverName()): ClientGuide[] {
   return [
     {

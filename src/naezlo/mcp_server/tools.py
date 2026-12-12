@@ -3,14 +3,15 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from naezlo.errors import AppError, ConflictError, NotFoundError
-from naezlo.mcp_server.context import AgentContext, AgentContextFactory
+from naezlo.errors import AppError, ConflictError, ForbiddenError, NotFoundError
+from naezlo.mcp_scope import McpScopeKind
+from naezlo.mcp_server.context import AgentContext, AgentContextFactory, project_reachable
 from naezlo.models import (
     Item,
     ItemStatus,
@@ -27,6 +28,7 @@ from naezlo.permissions import (
     accessible_lists,
     effective_project_role,
     list_access,
+    role_at_least,
 )
 from naezlo.principals import Principal
 from naezlo.services.items import (
@@ -45,7 +47,12 @@ from naezlo.services.items import (
     unassign_item,
     update_item,
 )
-from naezlo.services.lists import list_accessible_lists
+from naezlo.services.lists import (
+    ListDescription,
+    ListName,
+    create_list,
+    list_accessible_lists,
+)
 from naezlo.services.projects import list_projects_with_lists
 
 
@@ -55,11 +62,22 @@ class OrganizationInfo(BaseModel):
     slug: str
 
 
+class ScopeInfo(BaseModel):
+    kind: McpScopeKind
+    id: uuid.UUID
+    name: str
+
+
 class WhoAmI(BaseModel):
     agent_id: uuid.UUID
     name: str = Field(description="The agent you act as")
     organization: OrganizationInfo
     accessible_list_count: int = Field(description="How many lists you can read")
+    limited_to: ScopeInfo | None = Field(
+        default=None,
+        description="Set when the address of this connection limits it to one project or one "
+        "list: the tools then only see that project's lists, or that list",
+    )
 
 
 class ProjectInfo(BaseModel):
@@ -193,10 +211,7 @@ async def _project_with_lists(ctx: AgentContext, project_id: uuid.UUID) -> Proje
     """The project, when it exists for the agent: it has a role on it or sees a list in it
     (the rule of the HTTP list index). Otherwise the error the agent reads."""
     project = await ctx.session.get(Project, project_id)
-    if project is not None and (
-        await effective_project_role(ctx.session, ctx.principal, project) is not None
-        or await list_accessible_lists(ctx.session, ctx.principal, project)
-    ):
+    if project is not None and await project_reachable(ctx.session, ctx.principal, project):
         return project
     raise NotFoundError(
         f"Project {project_id} not found: it does not exist or you have no access to it. "
@@ -210,7 +225,7 @@ async def _accessible_list(
     """The list with its project and the agent's access, checked for `action`. An unknown
     list and one the agent cannot see give the same error."""
     todo_list = await ctx.session.get(TodoList, list_id)
-    if todo_list is not None:
+    if todo_list is not None and ctx.reaches(todo_list):
         project = await ctx.session.get_one(Project, todo_list.project_id)
         access = await list_access(ctx.session, ctx.principal, todo_list, project)
         if access is not None:
@@ -218,7 +233,7 @@ async def _accessible_list(
             return todo_list, project, access
     raise NotFoundError(
         f"List {list_id} not found: it does not exist or you have no access to it. "
-        "Call list_lists for the lists you can use."
+        + ctx.lists_hint
     )
 
 
@@ -227,7 +242,7 @@ async def _accessible_item(ctx: AgentContext, item_id: uuid.UUID, action: ListAc
     list the agent cannot see give the same error."""
     item = await ctx.session.get(Item, item_id)
     todo_list = None if item is None else await ctx.session.get(TodoList, item.list_id)
-    if item is not None and todo_list is not None:
+    if item is not None and todo_list is not None and ctx.reaches(todo_list):
         project = await ctx.session.get_one(Project, todo_list.project_id)
         access = await list_access(ctx.session, ctx.principal, todo_list, project)
         if access is not None:
@@ -236,14 +251,15 @@ async def _accessible_item(ctx: AgentContext, item_id: uuid.UUID, action: ListAc
     raise NotFoundError(
         f"Item {item_id} not found: it does not exist or you have no access to its list. "
         "Call get_list for the items of a list."
+        + ("" if ctx.scope is None else f" {ctx.lists_hint}")
     )
 
 
 def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> None:
     @server.tool()
     async def whoami() -> WhoAmI:  # pyright: ignore[reportUnusedFunction]
-        """Who you are: the agent you act as, its organization and how many lists you can
-        access."""
+        """Who you are: the agent you act as, its organization, how many lists you can
+        access and whether this connection is limited to one project or list."""
         async with agent_context() as ctx:
             principal = ctx.principal
             organization = (
@@ -252,8 +268,13 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 )
             ).scalar_one()
             count = await ctx.session.scalar(
-                select(func.count()).select_from(accessible_lists(principal).subquery())
+                select(func.count()).select_from(ctx.narrow(accessible_lists(principal)).subquery())
             )
+            limited_to = None
+            if ctx.scope is not None:
+                target = Project if ctx.scope.kind is McpScopeKind.PROJECT else TodoList
+                scope_name = (await ctx.session.get_one(target, ctx.scope.id)).name
+                limited_to = ScopeInfo(kind=ctx.scope.kind, id=ctx.scope.id, name=scope_name)
             return WhoAmI(
                 agent_id=principal.id,
                 name=principal.name,
@@ -261,6 +282,7 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                     id=organization.id, name=organization.name, slug=organization.slug
                 ),
                 accessible_list_count=count or 0,
+                limited_to=limited_to,
             )
 
     @server.tool()
@@ -295,9 +317,57 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             lists: list[ListInfo] = []
             for todo_list, its_project in found:
                 access = await list_access(ctx.session, ctx.principal, todo_list, its_project)
-                if access is not None:
+                if access is not None and ctx.reaches(todo_list):
                     lists.append(_list_info(todo_list, its_project, access, counts[todo_list.id]))
             return ListList(lists=lists)
+
+    @server.tool(name="create_list")
+    async def create_list_tool(  # pyright: ignore[reportUnusedFunction]
+        project_id: Annotated[
+            uuid.UUID,
+            Field(description="The project to add the list to (an id from list_projects)"),
+        ],
+        name: Annotated[ListName, Field(description="The list's name, 1 to 200 characters")],
+        description: Annotated[
+            ListDescription | None, Field(description="Optional, up to 2000 characters")
+        ] = None,
+        mode: Annotated[
+            Literal["mixed", "ai_only"],
+            Field(description="mixed: people and agents work on it; ai_only: only agents do"),
+        ] = "mixed",
+        assignment_required: Annotated[
+            bool, Field(description="Only the assignee of an item can complete it")
+        ] = False,
+    ) -> ListInfo:
+        """Create a todo list at the end of a project. For work with several steps, create a
+        list for it instead of putting the steps in one item's notes. Needs the editor role
+        on the project itself; a role on some of its lists is not enough."""
+        async with agent_context() as ctx:
+            project = await _project_with_lists(ctx, project_id)
+            role = await effective_project_role(ctx.session, ctx.principal, project)
+            if not role_at_least(role, ProjectRole.EDITOR):
+                has = (
+                    "no role on it, only on some of its lists"
+                    if role is None
+                    else f"the {role.value} role"
+                )
+                raise ForbiddenError(
+                    f"Creating a list needs the editor role on project {project.name}; you have "
+                    f"{has}. A person who administers the project can give you the editor role."
+                )
+            todo_list = await create_list(
+                ctx.session,
+                ctx.principal,
+                project,
+                name,
+                description,
+                ListMode(mode),
+                assignment_required,
+            )
+            access = await list_access(ctx.session, ctx.principal, todo_list, project)
+            if access is None:  # an editor of the project sees the lists it creates
+                raise NotFoundError(f"List {todo_list.id} not found")
+            return _list_info(todo_list, project, access, ItemCounts())
 
     @server.tool()
     async def get_list(  # pyright: ignore[reportUnusedFunction]

@@ -18,6 +18,7 @@ This is a todolist app. Will be built in public.
 - Assign an item to a person or an agent; a list can require assignment, so that only the
   assignee completes an item and a person and an agent never do the same work
 - Easy MCP setup with instructions for claude, codex
+- An MCP connection can be limited to one project or one list by its address
 - Auditlog per project, per list
 - Live updates: what someone else or an agent changes shows in every open tab without a reload
 - User interface, Oauth login (at least Google)
@@ -142,9 +143,15 @@ of the organization the tool acts as. There are no API keys to copy.
 4. Share a project or a list with the agent ("Share" on the project or the list page). An agent
    sees nothing until something is shared with it, and never sees a human-only list.
 
-The agent then has tools to read projects, lists and items and to add, change, complete, move and
-delete items. Everything it does is in the "Activity" tab of the list and of the project, which
-their admins can open.
+The agent then has tools to read projects, lists and items, to create lists (with the editor role
+on the project) and to add, change, complete, move and delete items. Everything it does is in the
+"Activity" tab of the list and of the project, which their admins can open.
+
+A connection can be limited to one project or one list by its address, with the same sign-in:
+`<PUBLIC_BASE_URL>/mcp/p/<project id>` only sees that project's lists, `<PUBLIC_BASE_URL>/mcp/l/<list
+id>` only that list (the ids are in the page addresses, `/o/<org>/p/<project id>` and
+`/o/<org>/l/<list id>`). The "Connect" panel offers the project address under "Limit to". A limit
+only narrows what the agent sees in that tool; what it may do is still what is shared with it.
 
 # Configuring invitation emails
 

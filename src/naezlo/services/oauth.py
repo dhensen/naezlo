@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from naezlo.config import Settings
 from naezlo.errors import ForbiddenError, NotFoundError, OAuthError
+from naezlo.mcp_scope import McpScope, canonical_mcp_resource, mcp_url, resource_requirement
 from naezlo.models import (
     Agent,
     OAuthAuthorizationCode,
@@ -101,11 +102,15 @@ def authorization_server_metadata(settings: Settings) -> OAuthMetadata:
     )
 
 
-def protected_resource_metadata(settings: Settings) -> ProtectedResourceMetadata:
-    """RFC 9728 metadata of the MCP endpoint: this app is its own authorization server."""
+def protected_resource_metadata(
+    settings: Settings, scope: McpScope | None = None
+) -> ProtectedResourceMetadata:
+    """RFC 9728 metadata of the MCP endpoint, or of one of its constrained paths (its
+    `resource` is the address the client connects to): this app is its own authorization
+    server."""
     return ProtectedResourceMetadata.model_validate(
         {
-            "resource": settings.mcp_resource_url,
+            "resource": mcp_url(settings, scope),
             "authorization_servers": [settings.oauth_issuer],
             "scopes_supported": [MCP_SCOPE],
             "resource_name": settings.app_name,
@@ -351,8 +356,11 @@ async def validate_authorization_request(
         raise error("invalid_scope", f"scope can only be {MCP_SCOPE}")
 
     resource = single("resource")
-    if resource is not None and resource.rstrip("/") != settings.mcp_resource_url:
-        raise error("invalid_target", f"resource must be {settings.mcp_resource_url}")
+    if resource is not None:
+        try:
+            resource = canonical_mcp_resource(settings, resource)
+        except ValueError:
+            raise error("invalid_target", resource_requirement(settings)) from None
 
     return ValidatedAuthorization(
         client=client,
@@ -360,7 +368,7 @@ async def validate_authorization_request(
         code_challenge=code_challenge,
         state=state,
         scope=MCP_SCOPE,
-        resource=None if resource is None else settings.mcp_resource_url,
+        resource=resource,
     )
 
 

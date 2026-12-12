@@ -18,7 +18,7 @@ from naezlo.google import GoogleClient
 from naezlo.live import Hub, ending_on_signal, listening
 from naezlo.mailer import create_mailer
 from naezlo.mcp_server import create_mcp_server, mcp_asgi_app
-from naezlo.mcp_server.server import MCP_PATH
+from naezlo.mcp_server.server import MCP_PATHS
 
 health_router = APIRouter(tags=["health"])
 
@@ -81,9 +81,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(api_router)
     app.include_router(oauth_root_router)
-    # A plain route, not a mount: the MCP app sees the path unchanged and serves exactly
-    # MCP_PATH, with its own bearer authentication in front.
-    app.router.routes.append(Route(MCP_PATH, endpoint=mcp_app))
+    # Plain routes, not a mount: the MCP app serves exactly these paths, with its own bearer
+    # authentication in front.
+    for path in MCP_PATHS:
+        app.router.routes.append(Route(path, endpoint=mcp_app))
     # Last, so it only gets what no route above matched.
     install_frontend(app, settings.frontend_dist)
     return app

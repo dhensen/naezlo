@@ -1,5 +1,6 @@
 """FastAPI serving the built frontend (`Settings.frontend_dist`)."""
 
+import uuid
 from pathlib import Path
 
 import pytest
@@ -168,6 +169,7 @@ def test_backend_paths() -> None:
     assert is_backend_path("/api/me")
     assert is_backend_path("/.well-known/oauth-protected-resource/mcp")
     assert is_backend_path("/mcp")
+    assert is_backend_path(f"/mcp/p/{uuid.uuid4()}")
     # Only whole path segments count: these belong to the frontend.
     assert not is_backend_path("/apiary")
     assert not is_backend_path("/tokens")

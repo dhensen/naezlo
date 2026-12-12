@@ -5,7 +5,9 @@ in `naezlo.permissions`).
 """
 
 import uuid
+from typing import Annotated
 
+from pydantic import StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,11 @@ from naezlo.models import Agent, AuditAction, ListMode, PrincipalKind, Project, 
 from naezlo.permissions import accessible_lists, visible_lists
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
+
+# The accepted name and description of a list (the API and the MCP tools); todo_lists.name
+# holds 200 characters.
+ListName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ListDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 
 def _clean_description(description: str | None) -> str | None:

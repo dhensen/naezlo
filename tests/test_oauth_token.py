@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from mcp.shared.auth import OAuthToken
@@ -187,14 +188,29 @@ async def test_exchange_without_resource(client: AsyncClient, db_session: AsyncS
     assert (await access_row(db_session, response.json()["access_token"])).resource == RESOURCE
 
 
-async def test_wrong_resource(client: AsyncClient) -> None:
+@pytest.mark.parametrize(
+    "resource",
+    ["https://elsewhere.example.com/mcp", f"{RESOURCE}/p", f"{RESOURCE}/x/{uuid.uuid4()}"],
+)
+async def test_wrong_resource(client: AsyncClient, resource: str) -> None:
     authorized = await authorize(client)
 
-    response = await client.post(
-        "/token", data=code_form(authorized, resource="https://elsewhere.example.com/mcp")
-    )
+    response = await client.post("/token", data=code_form(authorized, resource=resource))
 
     assert_oauth_error(response, "invalid_target")
+
+
+async def test_a_constrained_mcp_path_is_a_resource(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    # The code was asked for /mcp; the client then names the project path it connects to.
+    authorized = await authorize(client)
+    scoped = f"{RESOURCE}/p/{uuid.uuid4()}"
+
+    response = await client.post("/token", data=code_form(authorized, resource=scoped))
+
+    assert response.status_code == 200, response.text
+    assert (await access_row(db_session, response.json()["access_token"])).resource == RESOURCE
 
 
 async def test_wrong_verifier(client: AsyncClient, db_session: AsyncSession) -> None:

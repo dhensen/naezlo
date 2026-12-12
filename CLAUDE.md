@@ -309,13 +309,23 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - `ItemTitle` / `ItemNotes` (the accepted title and notes) live in `services/items.py`; the API
   models and the MCP tool parameters both use them. In a tool, an optional text that can be removed
   is removed with an empty string (a left-out argument and null look the same).
+- MCP path constraints: `/mcp/p/<project_id>` and `/mcp/l/<list_id>` (`naezlo.mcp_scope`,
+  `mcp_server/scoped.py`). A tool loads lists and items through `_accessible_list` /
+  `_accessible_item` (they apply `ctx.scope` with `ctx.reaches`), and a query of several lists
+  goes through `ctx.narrow`. A new tool that only leads outside a constraint goes in `HIDDEN_TOOLS`;
+  a `project_id` parameter is dropped and filled in under a project by itself. Tests:
+  `tests/test_mcp_scopes.py` (`connected(app, token, path)` inside `running(app)`), or
+  `mcp_client(app, token, path=...)`.
+- MCP `create_list` needs the editor role on the project (tests: `tests/test_mcp_create_list.py`).
+  `ListName` / `ListDescription` live in `services/lists.py`.
 - MCP write-tool tests: `tests/test_mcp_write_tools.py` (`shared_list(client, db_session, role, mode)`
   gives `(authorized, token, list_id)`, `events_since`, `assert_by_agent`).
 
 - The end-to-end onboarding test is `tests/test_mcp_oauth_e2e.py`: the SDK's `OAuthClientProvider`
   as `auth` on the `mcp_http` client, with a `Browser` (the user's `client`) as its redirect and
   callback handlers. A change to the OAuth endpoints, the consent API or the /mcp challenge must
-  keep it passing; extend it rather than adding a second full-flow test.
+  keep it passing; extend it rather than adding a second full-flow test (the one beside it runs the
+  flow from a constrained `/mcp/p/<id>` address).
 - Frontend layout: `frontend/src/main.tsx` (the `BrowserRouter`), `App.tsx` (the `<Routes>`; tests
   render it in a `MemoryRouter`), `pages/<Name>Page.tsx`, `config.ts` (`APP_NAME`, the only place
   with the product name in the frontend), tests next to the code as `*.test.tsx`. Import from
@@ -458,6 +468,7 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `AgentOut.project_count` / `list_count` come from `agent_reach` (`services/agents.py`). The MCP
   setup texts per tool are data in `src/agents/connect.ts` (`clientGuides(mcpUrl)`, `serverName()`); the
   panel (`ConnectAgentDialog`) takes an optional `agent`: "How to connect" on the page opens it without one;
+  its "Limit to" picks a project (`scopedMcpUrl`, `limitedServerName` in `connect.ts`);
   when a tool's syntax changes, change it there and the sources in DECISIONS.md (US-036).
 - `GET /api/config` also gives `mcp_url`; the vitest `config()` fixture answers `MCP_URL`.
 - `renderApp` puts the location in an `<output>`, which has the role `status`: a test cannot ask

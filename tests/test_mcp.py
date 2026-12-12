@@ -54,13 +54,17 @@ def mcp_http(app: FastAPI, token: str | None = None) -> httpx2.AsyncClient:
 
 @asynccontextmanager
 async def mcp_client(
-    app: FastAPI, token: str | None, mode: Literal["auto", "legacy"] = "auto"
+    app: FastAPI,
+    token: str | None,
+    mode: Literal["auto", "legacy"] = "auto",
+    path: str = "/mcp",
 ) -> AsyncGenerator[Client]:
-    """The SDK's client, connected to the running app with `token` as its bearer token."""
+    """The SDK's client, connected to the running app with `token` as its bearer token, at
+    `path` (`/mcp` or one of its constrained paths)."""
     async with (
         running(app),
         mcp_http(app, token) as http,
-        Client(streamable_http_client(MCP_URL, http_client=http), mode=mode) as mcp,
+        Client(streamable_http_client(f"{ISSUER}{path}", http_client=http), mode=mode) as mcp,
     ):
         yield mcp
 
@@ -189,6 +193,7 @@ async def test_whoami_returns_the_agent_of_the_token(
             "slug": organization["slug"],
         },
         "accessible_list_count": 0,
+        "limited_to": None,
     }
     assert result.structured_content == expected
     # Clients that only read the text content get the same answer.

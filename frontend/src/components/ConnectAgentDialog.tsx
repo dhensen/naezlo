@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
-import { clientGuides } from '../agents/connect'
-import type { ClientId } from '../agents/connect'
+import { clientGuides, limitedServerName, scopedMcpUrl } from '../agents/connect'
+import type { ClientId, ConnectionLimit } from '../agents/connect'
 import { useAppConfig } from '../auth/hooks'
+import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import type { Agent } from '../sharing/hooks'
 import { CopyButton } from './CopyButton'
 import { Dialog, DIALOG_SUBMIT } from './Dialog'
@@ -19,6 +20,54 @@ interface ConnectAgentDialogProps {
   /** The agent was just created as the first one of its organization. */
   first?: boolean
   onClose: () => void
+}
+
+/**
+ * "Limit to": the whole organization (the default) or one of its projects, whose own MCP
+ * address only reaches that project. Not shown in an organization without projects.
+ */
+function LimitChoice({
+  organizationId,
+  value,
+  onChange,
+}: {
+  organizationId: string
+  value: ConnectionLimit | undefined
+  onChange: (limit: ConnectionLimit | undefined) => void
+}) {
+  const id = useId()
+  const projects = useProjects(organizationId)
+  if (!projects.data?.length) {
+    return null
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-xs font-medium text-ink-500">
+        Limit to
+      </label>
+      <select
+        id={id}
+        aria-describedby={`${id}-hint`}
+        className="select rounded-lg border border-ink-300 bg-white px-2 py-1.5 text-sm"
+        value={value?.projectId ?? ''}
+        onChange={(event) => {
+          const project = projects.data.find((candidate) => candidate.id === event.target.value)
+          onChange(project && { projectId: project.id, projectName: project.name })
+        }}
+      >
+        <option value="">The whole organization</option>
+        {projects.data.map((project) => (
+          <option key={project.id} value={project.id}>
+            {`Project: ${project.name}`}
+          </option>
+        ))}
+      </select>
+      <p id={`${id}-hint`} className="text-xs text-ink-500">
+        A tool connected for one project only sees that project's lists. What the agent may do still depends on
+        what is shared with it.
+      </p>
+    </div>
+  )
 }
 
 function Code({ label, text }: { label: string; text: string }) {
@@ -48,11 +97,13 @@ function Code({ label, text }: { label: string; text: string }) {
  */
 export function ConnectAgentDialog({ agent, first = false, onClose }: ConnectAgentDialogProps) {
   const config = useAppConfig()
+  const { organization } = useCurrentOrganization()
   const id = useId()
   const [selected, setSelected] = useState<ClientId>('claude-code')
+  const [limit, setLimit] = useState<ConnectionLimit>()
   const tabs = useRef(new Map<ClientId, HTMLButtonElement>())
-  const mcpUrl = config.data?.mcp_url
-  const guides = mcpUrl === undefined ? [] : clientGuides(mcpUrl)
+  const mcpUrl = config.data?.mcp_url === undefined ? undefined : scopedMcpUrl(config.data.mcp_url, limit)
+  const guides = mcpUrl === undefined ? [] : clientGuides(mcpUrl, limitedServerName(limit))
   const guide = guides.find((candidate) => candidate.id === selected)
 
   function onTabKey(event: KeyboardEvent) {
@@ -90,6 +141,9 @@ export function ConnectAgentDialog({ agent, first = false, onClose }: ConnectAge
         <ErrorMessage error={config.error} />
         {mcpUrl !== undefined && guide && (
           <>
+            {organization && (
+              <LimitChoice organizationId={organization.id} value={limit} onChange={setLimit} />
+            )}
             <Code label="MCP server URL" text={mcpUrl} />
             <div>
               <div role="tablist" aria-label="AI tool" className="flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-ink-200)] [scrollbar-width:none]">

@@ -9,11 +9,15 @@ from starlette.types import ASGIApp
 
 from naezlo.config import Settings
 from naezlo.db import SessionScope
+from naezlo.mcp_scope import MCP_PATH
 from naezlo.mcp_server.context import AgentTokenVerifier, agent_context_factory
+from naezlo.mcp_server.scoped import ScopedEndpoint, ScopedMCPServer
 from naezlo.mcp_server.tools import register_tools
 from naezlo.services.oauth import MCP_SCOPE
 
-MCP_PATH = "/mcp"
+# What `create_app` routes to the MCP app: the endpoint and its constrained paths
+# (`naezlo.mcp_scope`); the ids are UUIDs in their canonical, lower-case form.
+MCP_PATHS = (MCP_PATH, f"{MCP_PATH}/p/{{scope_id:uuid}}", f"{MCP_PATH}/l/{{scope_id:uuid}}")
 
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 
@@ -24,7 +28,7 @@ def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPSer
     `session_scope` opens a database session with its transaction; the token check and
     every tool call use one each.
     """
-    server = MCPServer(
+    server = ScopedMCPServer(
         settings.app_name,
         instructions=(
             "Todo lists shared by people and AI agents. You act as one agent and see only "
@@ -66,15 +70,16 @@ def transport_security(settings: Settings) -> TransportSecuritySettings:
 
 
 def mcp_asgi_app(server: MCPServer, settings: Settings) -> ASGIApp:
-    """The ASGI app that serves `MCP_PATH`. The caller runs `server.session_manager.run()`
+    """The ASGI app that serves `MCP_PATHS`. The caller runs `server.session_manager.run()`
     in its lifespan; a sub-application's own lifespan never runs.
 
     Stateless with JSON responses: every request stands alone and carries the bearer token,
     so nothing is kept in memory between requests and any worker can answer.
     """
-    return server.streamable_http_app(
+    sdk_app = server.streamable_http_app(
         streamable_http_path=MCP_PATH,
         stateless_http=True,
         json_response=True,
         transport_security=transport_security(settings),
     )
+    return ScopedEndpoint(sdk_app, settings)

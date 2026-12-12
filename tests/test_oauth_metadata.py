@@ -1,5 +1,7 @@
 """OAuth discovery for MCP clients: the RFC 8414 and RFC 9728 metadata documents."""
 
+import uuid
+
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -9,6 +11,7 @@ from mcp.client.auth.utils import (
     validate_metadata_issuer,
 )
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
+from mcp.shared.auth_utils import check_resource_allowed
 
 from naezlo.app import create_app
 from naezlo.config import Settings
@@ -58,6 +61,37 @@ async def test_protected_resource_metadata(client: AsyncClient, url: str) -> Non
         "bearer_methods_supported": ["header"],
         "resource_name": "Naezlo",
     }
+
+
+@pytest.mark.parametrize("path", ["p", "l"])
+async def test_a_constrained_mcp_path_has_its_own_metadata(client: AsyncClient, path: str) -> None:
+    """RFC 9728 3.3: the `resource` of the document is the address the client connects to,
+    and it is found under the well-known path plus that address's path (what the 401 of
+    that address points to, and what the SDK's client tries first)."""
+    scoped_url = f"http://localhost:8000/mcp/{path}/{uuid.uuid4()}"
+    [path_based, root] = build_protected_resource_metadata_discovery_urls(None, scoped_url)
+    assert root == "http://localhost:8000" + PRM_URLS[1]
+
+    response = await client.get(path_based)
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, max-age=3600"
+    assert response.json() == {
+        "resource": scoped_url,
+        "authorization_servers": ["http://localhost:8000"],
+        "scopes_supported": ["mcp"],
+        "bearer_methods_supported": ["header"],
+        "resource_name": "Naezlo",
+    }
+    prm = ProtectedResourceMetadata.model_validate_json(response.content)
+    assert check_resource_allowed(scoped_url, str(prm.resource))
+
+
+@pytest.mark.parametrize("path", ["/mcp/p/not-a-uuid", "/mcp/x/" + str(uuid.uuid4()), "/mcp/p"])
+async def test_other_paths_under_the_mcp_endpoint_have_no_metadata(
+    client: AsyncClient, path: str
+) -> None:
+    assert (await client.get(f"/.well-known/oauth-protected-resource{path}")).status_code == 404
 
 
 async def test_the_sdk_client_discovers_the_authorization_server(client: AsyncClient) -> None:
