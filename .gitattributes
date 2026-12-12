@@ -1,0 +1,3 @@
+# Todoist exports keep their exact bytes (byte order mark, CRLF): the tests read them as they are.
+tests/fixtures/todoist/*.csv -text
+frontend/e2e/fixtures/*.csv -text

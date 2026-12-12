@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { ErrorMessage } from '../components/ErrorMessage'
 import { NewProjectDialog } from '../components/NewProjectDialog'
+import { TodoistImportDialog } from '../components/TodoistImportDialog'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
 import { projectPath } from '../orgs/paths'
 
@@ -13,7 +14,7 @@ import { projectPath } from '../orgs/paths'
 export function OrganizationPage() {
   const { organization } = useCurrentOrganization()
   const projects = useProjects(organization?.id ?? '')
-  const [creating, setCreating] = useState(false)
+  const [dialog, setDialog] = useState<'create' | 'import' | null>(null)
   if (organization === null) {
     return null
   }
@@ -22,14 +23,23 @@ export function OrganizationPage() {
     <main className="flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">{organization.name}</h1>
-        {/* Not "New project": that is the button in the sidebar. */}
-        <button
-          type="button"
-          className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-on-fill shadow-card hover:bg-primary-hover"
-          onClick={() => setCreating(true)}
-        >
-          Create a project
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-ink-300 bg-surface px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50"
+            onClick={() => setDialog('import')}
+          >
+            Import from Todoist
+          </button>
+          {/* Not "New project": that is the button in the sidebar. */}
+          <button
+            type="button"
+            className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-on-fill shadow-card hover:bg-primary-hover"
+            onClick={() => setDialog('create')}
+          >
+            Create a project
+          </button>
+        </div>
       </div>
       {projects.isPending && (
         <p role="status" className="text-sm text-ink-500">
@@ -92,7 +102,8 @@ export function OrganizationPage() {
           ))}
         </ul>
       )}
-      {creating && <NewProjectDialog organization={organization} onClose={() => setCreating(false)} />}
+      {dialog === 'create' && <NewProjectDialog organization={organization} onClose={() => setDialog(null)} />}
+      {dialog === 'import' && <TodoistImportDialog organization={organization} onClose={() => setDialog(null)} />}
     </main>
   )
 }

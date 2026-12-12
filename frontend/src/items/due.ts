@@ -25,6 +25,12 @@ function localDay(now: Date): Day {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
 }
 
+/** The calendar day it is at `moment` where the browser is, as `YYYY-MM-DD`. */
+export function isoDay(moment: Date): string {
+  const { year, month, day } = localDay(moment)
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
 /** "24 Dec 2026": the day in full, for the details and the activity log. */
 export function formatDueDate(iso: string): string {
   const { year, month, day } = parseDay(iso)

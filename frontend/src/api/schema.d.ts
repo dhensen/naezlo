@@ -742,6 +742,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/imports/todoist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Todoist Project Route
+         * @description Make a new project of a Todoist export: tasks outside a section go to a list named after
+         *     the project, each section becomes a list. 413 `file_too_large`, 422 `not_a_todoist_export`,
+         *     `too_many_rows`, `invalid_name`, `invalid_reference_date` or `no_file`.
+         */
+        post: operations["import_todoist_project_route_api_orgs__org_id__imports_todoist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/invitations": {
         parameters: {
             query?: never;
@@ -959,6 +981,27 @@ export interface paths {
         post?: never;
         /** Revoke Grant Route */
         delete: operations["revoke_grant_route_api_projects__project_id__grants__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/imports/todoist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Todoist Into Project Route
+         * @description Add the lists of a Todoist export to this project (editors). Errors as for a new
+         *     project.
+         */
+        post: operations["import_todoist_into_project_route_api_projects__project_id__imports_todoist_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1498,6 +1541,17 @@ export interface components {
              * @enum {string}
              */
             kind: "image";
+        };
+        /** ImportedListOut */
+        ImportedListOut: {
+            /** Comment Count */
+            comment_count: number;
+            /** Id */
+            id: string | null;
+            /** Item Count */
+            item_count: number;
+            /** Name */
+            name: string;
         };
         /** InvitationIn */
         InvitationIn: {
@@ -2108,6 +2162,32 @@ export interface components {
          * @enum {string}
          */
         Theme: "system" | "light" | "dark";
+        /** TodoistImportOut */
+        TodoistImportOut: {
+            /** Comment Count */
+            comment_count: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Due Date Count */
+            due_date_count: number;
+            /** Item Count */
+            item_count: number;
+            /** Lists */
+            lists: components["schemas"]["ImportedListOut"][];
+            /** Project Id */
+            project_id: string | null;
+            /** Unreadable Dates */
+            unreadable_dates: components["schemas"]["UnreadableDateOut"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** UnreadableDateOut */
+        UnreadableDateOut: {
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
         /** UserOut */
         UserOut: {
             /** Avatar Url */
@@ -3705,6 +3785,53 @@ export interface operations {
             };
         };
     };
+    import_todoist_project_route_api_orgs__org_id__imports_todoist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description true: only answer what the import would make */
+                    dry_run?: string;
+                    /**
+                     * Format: binary
+                     * @description Todoist's CSV export of one project, at most 2 MB
+                     */
+                    file: string;
+                    /** @description The name of the new project (required) */
+                    project_name?: string;
+                    /** @description YYYY-MM-DD: the day relative due dates count from (today when left out) */
+                    reference_date?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoistImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invitations_route_api_orgs__org_id__invitations_get: {
         parameters: {
             query?: never;
@@ -4277,6 +4404,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_todoist_into_project_route_api_projects__project_id__imports_todoist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description true: only answer what the import would make */
+                    dry_run?: string;
+                    /**
+                     * Format: binary
+                     * @description Todoist's CSV export of one project, at most 2 MB
+                     */
+                    file: string;
+                    /** @description The name of the list for the tasks outside a section (the project's name when left out) */
+                    list_name?: string;
+                    /** @description YYYY-MM-DD: the day relative due dates count from (today when left out) */
+                    reference_date?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoistImportOut"];
+                };
             };
             /** @description Validation Error */
             422: {

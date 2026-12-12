@@ -842,6 +842,42 @@
         "title": "ImageBackground",
         "type": "object"
       },
+      "ImportedListOut": {
+        "properties": {
+          "comment_count": {
+            "title": "Comment Count",
+            "type": "integer"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "item_count",
+          "comment_count"
+        ],
+        "title": "ImportedListOut",
+        "type": "object"
+      },
       "InvitationIn": {
         "properties": {
           "email": {
@@ -2397,6 +2433,89 @@
         ],
         "title": "Theme",
         "type": "string"
+      },
+      "TodoistImportOut": {
+        "properties": {
+          "comment_count": {
+            "title": "Comment Count",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "due_date_count": {
+            "title": "Due Date Count",
+            "type": "integer"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedListOut"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "unreadable_dates": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadableDateOut"
+            },
+            "title": "Unreadable Dates",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run",
+          "project_id",
+          "lists",
+          "item_count",
+          "comment_count",
+          "due_date_count",
+          "unreadable_dates",
+          "warnings"
+        ],
+        "title": "TodoistImportOut",
+        "type": "object"
+      },
+      "UnreadableDateOut": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "UnreadableDateOut",
+        "type": "object"
       },
       "UserOut": {
         "properties": {
@@ -4785,6 +4904,82 @@
         ]
       }
     },
+    "/api/orgs/{org_id}/imports/todoist": {
+      "post": {
+        "description": "Make a new project of a Todoist export: tasks outside a section go to a list named after\nthe project, each section becomes a list. 413 `file_too_large`, 422 `not_a_todoist_export`,\n`too_many_rows`, `invalid_name`, `invalid_reference_date` or `no_file`.",
+        "operationId": "import_todoist_project_route_api_orgs__org_id__imports_todoist_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "dry_run": {
+                    "description": "true: only answer what the import would make",
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "Todoist's CSV export of one project, at most 2 MB",
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "project_name": {
+                    "description": "The name of the new project (required)",
+                    "type": "string"
+                  },
+                  "reference_date": {
+                    "description": "YYYY-MM-DD: the day relative due dates count from (today when left out)",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoistImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Todoist Project Route",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/api/orgs/{org_id}/invitations": {
       "get": {
         "operationId": "list_invitations_route_api_orgs__org_id__invitations_get",
@@ -5736,6 +5931,82 @@
         "summary": "Revoke Grant Route",
         "tags": [
           "project grants"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/imports/todoist": {
+      "post": {
+        "description": "Add the lists of a Todoist export to this project (editors). Errors as for a new\nproject.",
+        "operationId": "import_todoist_into_project_route_api_projects__project_id__imports_todoist_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "dry_run": {
+                    "description": "true: only answer what the import would make",
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "Todoist's CSV export of one project, at most 2 MB",
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "list_name": {
+                    "description": "The name of the list for the tasks outside a section (the project's name when left out)",
+                    "type": "string"
+                  },
+                  "reference_date": {
+                    "description": "YYYY-MM-DD: the day relative due dates count from (today when left out)",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoistImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Todoist Into Project Route",
+        "tags": [
+          "imports"
         ]
       }
     },
