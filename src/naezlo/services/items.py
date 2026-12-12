@@ -238,13 +238,21 @@ async def unassign_item(session: AsyncSession, principal: Principal, item: Item)
 
 
 async def list_items(
-    session: AsyncSession, todo_list: TodoList, *, include_done: bool = True
+    session: AsyncSession,
+    todo_list: TodoList,
+    *,
+    include_done: bool = True,
+    done_newest_first: bool = False,
 ) -> list[Item]:
     """The items of the list in their order (position, then age); only the open ones
-    without `include_done`."""
+    without `include_done`. With `done_newest_first` the open items come first, in that order,
+    and then the done ones, the last completed first."""
     query = select(Item).where(Item.list_id == todo_list.id)
     if not include_done:
         query = query.where(Item.status == ItemStatus.OPEN)
+    if done_newest_first:
+        # Open items have no completed_at, so the second key only orders the done ones.
+        query = query.order_by(Item.status == ItemStatus.DONE, Item.completed_at.desc())
     items = await session.scalars(query.order_by(Item.position, Item.id))
     return list(items)
 

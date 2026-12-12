@@ -6,7 +6,7 @@ import type { Schemas } from '../api/client'
 import { ACME, ADA_IN_ORGS, BETA, item, json, mockApi, project, todoList } from '../test/api'
 import { renderApp } from '../test/render'
 
-// Where new items go (the list's `new_items_at`).
+// Where new items go (the list's `new_items_at`) and the order of the done items.
 
 type Item = Schemas['ItemOut']
 
@@ -16,6 +16,15 @@ const INBOX = todoList(WEBSITE, '0190a000-0000-7000-8000-0000000000c2', 'Inbox',
   new_items_at: 'top',
 })
 const PAGE = `/o/acme/l/${INBOX.id}`
+
+function done(id: string, title: string, position: number, completedAt: string): Item {
+  return item(INBOX, id, title, {
+    position,
+    status: 'done',
+    completed_by: { kind: 'user', id: ADA_IN_ORGS.user.id },
+    completed_at: completedAt,
+  })
+}
 
 const MILK = item(INBOX, 'i1', 'Buy milk')
 const BREAD = item(INBOX, 'i2', 'Bake bread', { position: 2 })
@@ -53,4 +62,27 @@ test('in a list that puts new items at the top, an added item shows at the top a
   answer(json(item(INBOX, 'new-1', 'Wash car', { position: 1 }), 201))
   await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Mark Wash car as done' })).toBeEnabled())
   expect(titles('Open items')).toEqual(['Wash car', 'Buy milk', 'Bake bread'])
+})
+
+test('the done items are listed with the last one completed first', async () => {
+  const items = [
+    MILK,
+    done('d1', 'Early', 2, '2026-11-02T08:00:00Z'),
+    done('d2', 'Late', 3, '2026-11-02T18:00:00Z'),
+    item(INBOX, 'i3', 'Boil eggs', { position: 4 }),
+    done('d3', 'Middle', 5, '2026-11-02T12:00:00Z'),
+  ]
+  mockApi({
+    ...routes(items),
+    [`PATCH /api/items/${MILK.id}`]: json(done(MILK.id, MILK.title, 1, '2026-11-03T09:00:00Z')),
+  })
+  renderApp(PAGE)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Done (3)' }))
+  expect(titles('Done items')).toEqual(['Late', 'Middle', 'Early'])
+  expect(titles('Open items')).toEqual(['Buy milk', 'Boil eggs'])
+
+  // What was just ticked off comes first.
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Mark Buy milk as done' }))
+  await waitFor(() => expect(titles('Done items')).toEqual(['Buy milk', 'Late', 'Middle', 'Early']))
 })

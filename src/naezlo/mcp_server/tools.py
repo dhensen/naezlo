@@ -134,7 +134,8 @@ class ItemInfo(BaseModel):
 
 class ListWithItems(ListInfo):
     items: list[ItemInfo] = Field(
-        description="In position order. Without include_done only the open items; "
+        description="The open items in position order, then (with include_done) the done "
+        "items, the last completed first. Without include_done only the open items; "
         "done_item_count says how many were left out"
     )
 
@@ -312,12 +313,15 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             bool, Field(description="Also return the items that are done, not only the open ones")
         ] = False,
     ) -> ListWithItems:
-        """One todo list with its items in position order (the order to work through them).
-        By default only the open items; set include_done to also get the completed ones."""
+        """One todo list with its open items in position order (the order to work through
+        them). By default only the open items; set include_done to also get the completed
+        ones, after the open ones and the last completed first."""
         async with agent_context() as ctx:
             todo_list, project, access = await _accessible_list(ctx, list_id, ListAction.READ)
             counts = await count_items(ctx.session, [todo_list.id])
-            items = await list_items(ctx.session, todo_list, include_done=include_done)
+            items = await list_items(
+                ctx.session, todo_list, include_done=include_done, done_newest_first=True
+            )
             info = _list_info(todo_list, project, access, counts[todo_list.id])
             assignees = await item_assignees(ctx.session, todo_list, project, items)
             return ListWithItems(

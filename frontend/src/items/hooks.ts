@@ -40,6 +40,14 @@ export function useItems(listId: string) {
   })
 }
 
+/** The done items of a list, the last completed first (and in list order when at the same time). */
+export function doneItemsNewestFirst(items: Item[]): Item[] {
+  const time = (item: Item) => (item.completed_at === null ? 0 : Date.parse(item.completed_at))
+  return items
+    .filter((item) => item.status === 'done')
+    .sort((one, other) => time(other) - time(one) || one.position - other.position)
+}
+
 const UNSAVED_PREFIX = 'unsaved-'
 
 /** An item that is shown already but that the server has not stored yet: it has no real id. */

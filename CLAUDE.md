@@ -557,6 +557,8 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   (at the top it shifts every item with `_shift_positions`); the UI passes `list.new_items_at` to
   `addItem(listId, title, at)` so the optimistic item lands in the same place. Labels: `src/lists/newItems.ts`.
   Tests: `tests/test_new_items_at.py`, `frontend/src/pages/ListOrder.test.tsx`, `frontend/e2e/list-order.spec.ts`.
+- Done items are shown newest completed first (`doneItemsNewestFirst`, `src/items/hooks.ts`); the items API
+  and the cache stay in position order. MCP `get_list` asks `list_items(..., done_newest_first=True)`.
 - The sidebar (`Sidebar.tsx`) is a column as high as the window below the top bar from `md` up; only the
   projects tree scrolls (the `div` under the "Projects" heading row), the "Organization" nav stays at the bottom.
   Something new in the sidebar goes either in that tree or in a `shrink-0` part around it.

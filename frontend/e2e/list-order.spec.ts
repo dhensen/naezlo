@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 
 import { signIn } from './helpers.ts'
 
-// Where new items go (a list setting).
+// Where new items go (a list setting) and the order of the done items.
 
 interface Me {
   organizations: { id: string; slug: string }[]
@@ -35,7 +35,9 @@ async function add(page: Page, title: string) {
   expect((await answered).ok()).toBe(true)
 }
 
-test('a list set to put new items at the top gets them there', async ({ page }) => {
+test('a list set to put new items at the top gets them there; done items show the last one first', async ({
+  page,
+}) => {
   await signIn(page)
   await openNewProject(page, 'Studio')
 
@@ -57,6 +59,18 @@ test('a list set to put new items at the top gets them there', async ({ page }) 
   await page.reload()
   await expect(openTitles(page)).toHaveText(['Newest', 'Middle', 'Oldest'])
 
+  // Done one after the other: the last one done is on top of "Done".
+  for (const title of ['Middle', 'Oldest']) {
+    const answered = page.waitForResponse((response) => response.request().method() === 'PATCH')
+    await page.getByRole('checkbox', { name: `Mark ${title} as done` }).click()
+    expect((await answered).ok()).toBe(true)
+  }
+  await page.reload()
+  await page.getByRole('button', { name: 'Done (2)' }).click()
+  await expect(
+    page.getByRole('list', { name: 'Done items' }).getByRole('button', { name: /^Edit title of / }),
+  ).toHaveText(['Oldest', 'Middle'])
+
   // Switched back to the bottom in "Edit list" on the project page.
   await page.getByRole('main').getByRole('link', { name: 'Studio' }).click()
   await page.getByRole('button', { name: 'Edit Inbox' }).click()
@@ -68,5 +82,5 @@ test('a list set to put new items at the top gets them there', async ({ page }) 
   await expect(edit).toBeHidden()
   await page.getByRole('main').getByRole('link', { name: 'Inbox' }).click()
   await add(page, 'Last')
-  await expect(openTitles(page)).toHaveText(['Newest', 'Middle', 'Oldest', 'Last'])
+  await expect(openTitles(page)).toHaveText(['Newest', 'Last'])
 })

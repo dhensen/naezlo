@@ -18,6 +18,7 @@ This is a todolist app. Will be built in public.
 - Assign an item to a person or an agent; a list can require assignment, so that only the
   assignee completes an item and a person and an agent never do the same work
 - Choose per list whether new items go at the bottom or at the top (also those agents add)
+- Done items are listed with the last one completed first
 - Easy MCP setup with instructions for claude, codex
 - Auditlog per project, per list
 - Live updates: what someone else or an agent changes shows in every open tab without a reload

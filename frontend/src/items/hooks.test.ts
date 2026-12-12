@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import { ACME, item, project, todoList } from '../test/api'
-import { addItem, applyItemChange } from './hooks'
+import { addItem, applyItemChange, doneItemsNewestFirst } from './hooks'
 
 const LIST = todoList(project(ACME, 'p1', 'Website'), 'l1', 'Backlog')
 const MILK = item(LIST, 'i1', 'Buy milk')
@@ -46,4 +46,16 @@ test('two quick additions at the top keep their order and positions 1 to n', () 
     ['First', 2],
     ['Buy milk', 3],
   ])
+})
+
+test('done items: the last one completed first, open items left out', () => {
+  const done = (id: string, position: number, at: string) =>
+    item(LIST, id, id, { position, status: 'done', completed_at: at, completed_by: { kind: 'user', id: 'u1' } })
+  const items = [
+    done('a', 1, '2026-11-02T08:00:00Z'),
+    MILK,
+    done('b', 3, '2026-11-02T10:00:00Z'),
+    done('c', 4, '2026-11-02T08:00:00Z'),
+  ]
+  expect(doneItemsNewestFirst(items).map((one) => one.id)).toEqual(['b', 'a', 'c'])
 })
