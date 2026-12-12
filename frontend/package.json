@@ -14,6 +14,10 @@
     "gen:api": "uv run --project .. python -m naezlo.openapi > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/modifiers": "^9.0.0",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@tanstack/react-query": "^5.107.1",

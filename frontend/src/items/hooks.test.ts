@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import { ACME, item, project, todoList } from '../test/api'
-import { addItem, applyItemChange, doneItemsNewestFirst } from './hooks'
+import { addItem, applyItemChange, doneItemsNewestFirst, moveAmongOpen } from './hooks'
 
 const LIST = todoList(project(ACME, 'p1', 'Website'), 'l1', 'Backlog')
 const MILK = item(LIST, 'i1', 'Buy milk')
@@ -59,4 +59,38 @@ test('done items: the last one completed first, open items left out', () => {
     done('c', 4, '2026-11-02T08:00:00Z'),
   ]
   expect(doneItemsNewestFirst(items).map((one) => one.id)).toEqual(['b', 'a', 'c'])
+})
+
+test('moving among the open items: one change to the new place, done items keep theirs', () => {
+  const done = (id: string, position: number) => item(LIST, id, id, { position, status: 'done' })
+  const eggs = item(LIST, 'i3', 'Boil eggs', { position: 4 })
+  const tea = item(LIST, 'i4', 'Make tea', { position: 6 })
+  // Open: milk, bread, eggs, tea; done ones before, between and after them.
+  const items = [MILK, { ...BREAD, position: 2 }, done('d1', 3), eggs, done('d2', 5), tea, done('d3', 7)]
+  const target = (change: ReturnType<typeof moveAmongOpen>) => (change?.kind === 'move' ? change.beforeItemId : 'none')
+
+  // Down: right after the open item it passes, before what followed that one.
+  expect(target(moveAmongOpen(items, MILK, 1))).toBe('d1')
+  expect(target(moveAmongOpen(items, MILK, 2))).toBe('d2')
+  // To the bottom: after the last open item, so the done items after it stay behind it too.
+  expect(target(moveAmongOpen(items, MILK, 3))).toBe('d3')
+  expect(target(moveAmongOpen([MILK, { ...BREAD, position: 2 }], MILK, 1))).toBeNull()
+  // Up: right before the open item it passes.
+  expect(target(moveAmongOpen(items, tea, 2))).toBe(eggs.id)
+  expect(target(moveAmongOpen(items, tea, 0))).toBe(MILK.id)
+  // Where it is already, or out of range: no change, so no request.
+  expect(moveAmongOpen(items, eggs, 2)).toBeNull()
+  expect(moveAmongOpen(items, eggs, 4)).toBeNull()
+  expect(moveAmongOpen(items, done('d1', 3), 0)).toBeNull()
+
+  // The expected list: the order the user dropped it in.
+  const change = moveAmongOpen(items, MILK, 2)
+  expect(change).not.toBeNull()
+  const moved = applyItemChange(items, change!, ME)
+  expect(moved.filter((one) => one.status === 'open').map((one) => one.title)).toEqual([
+    'Bake bread',
+    'Boil eggs',
+    'Buy milk',
+    'Make tea',
+  ])
 })

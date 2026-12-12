@@ -62,6 +62,7 @@ test('on a phone the projects are on the start page and a list is worked through
     page.getByRole('checkbox', { name: 'Mark Buy milk as done' }).locator('xpath=..'),
     page.getByRole('button', { name: 'Details of Buy milk' }),
     page.getByRole('button', { name: 'More actions for Buy milk' }),
+    page.getByRole('button', { name: 'Move Buy milk', exact: true }),
     page.getByRole('button', { name: 'Open navigation' }),
   ]) {
     const box = await target.boundingBox()
@@ -69,12 +70,12 @@ test('on a phone the projects are on the start page and a list is worked through
     expect(box?.height).toBeGreaterThanOrEqual(36)
   }
 
-  // Moving and deleting wait behind "More".
+  // Moving to the bottom and deleting wait behind "More" (dragging is in reorder.spec.ts).
   await expect(page.getByRole('button', { name: 'Delete Buy milk' })).toBeHidden()
-  await expect(page.getByRole('button', { name: 'Move Buy milk down' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Move Buy milk to bottom' })).toBeHidden()
   await page.getByRole('button', { name: 'More actions for Buy milk' }).tap()
-  await page.getByRole('button', { name: 'Move Buy milk down' }).tap()
-  await expect(items.getByRole('listitem').nth(1)).toContainText('Buy milk')
+  await page.getByRole('button', { name: 'Move Buy milk to bottom' }).tap()
+  await expect(items.getByRole('listitem').last()).toContainText('Buy milk')
   await page.getByRole('button', { name: 'Delete Buy milk' }).tap()
   await page.getByRole('button', { name: 'Yes, delete' }).tap()
   await expect(items.getByText('Buy milk')).toBeHidden()

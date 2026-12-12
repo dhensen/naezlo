@@ -152,6 +152,27 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
   }
 }
 
+/**
+ * The `move` change that puts an open item at `index` among the open items (0 is the top), or
+ * null when it is there already. Open items move among themselves; the done items in between
+ * keep their place: going up, the item goes right before the open item it passes last; going
+ * down, right after it (before whatever followed that one, or to the end).
+ */
+export function moveAmongOpen(items: Item[], item: Item, index: number): ItemChange | null {
+  const open = items.filter((candidate) => candidate.status === 'open')
+  const from = open.findIndex((candidate) => candidate.id === item.id)
+  if (from === -1 || index === from || index < 0 || index >= open.length) {
+    return null
+  }
+  const others = open.filter((candidate) => candidate.id !== item.id)
+  if (index < from) {
+    return { kind: 'move', item, beforeItemId: others[index].id }
+  }
+  const rest = items.filter((candidate) => candidate.id !== item.id)
+  const passed = rest.findIndex((candidate) => candidate.id === others[index - 1].id)
+  return { kind: 'move', item, beforeItemId: rest[passed + 1]?.id ?? null }
+}
+
 async function send(change: ItemChange): Promise<Item | undefined> {
   switch (change.kind) {
     case 'add':

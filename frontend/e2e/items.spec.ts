@@ -80,18 +80,16 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('textbox', { name: 'Notes of Buy oat milk' })).toBeHidden()
 
-  // Reorder with the keyboard: the eggs go to the top, the focus stays on a move button.
-  const eggsUp = page.getByRole('button', { name: 'Move Boil eggs up' })
-  await eggsUp.focus()
-  await saved(page, 'POST', () => page.keyboard.press('Enter'))
-  await expect(openTitles(page)).toHaveText(['Buy oat milk', 'Boil eggs', 'Bake bread'])
-  await expect(eggsUp).toBeFocused()
+  // Reorder with the keyboard: the eggs go to the top, the focus stays with the item. (Dragging
+  // is in reorder.spec.ts.)
+  const eggsToTop = page.getByRole('button', { name: 'Move Boil eggs to top' })
+  await eggsToTop.focus()
   await saved(page, 'POST', () => page.keyboard.press('Enter'))
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Buy oat milk', 'Bake bread'])
-  await expect(eggsUp).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Move Boil eggs down' })).toBeFocused()
-  // And one down with the mouse.
-  await saved(page, 'POST', () => page.getByRole('button', { name: 'Move Buy oat milk down' }).click())
+  await expect(eggsToTop).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Move Boil eggs', exact: true })).toBeFocused()
+  // And one to the bottom with the mouse.
+  await saved(page, 'POST', () => page.getByRole('button', { name: 'Move Buy oat milk to bottom' }).click())
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Bake bread', 'Buy oat milk'])
 
   // The order, the title and the notes are stored.
