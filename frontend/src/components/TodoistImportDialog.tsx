@@ -105,7 +105,7 @@ export function TodoistImportDialog({ organization, project, onClose }: TodoistI
             ? 'Makes a new project of a Todoist project: '
             : `Adds the lists of a Todoist project to ${project.name}: `}
           tasks outside a section go to one list, each section becomes a list of its own. Export the project in
-          Todoist as a CSV file (its menu, “Export as a template”, then “Export as file”).
+          Todoist as a CSV file (the project’s menu, “Import and export”, then “Export as CSV”).
         </p>
         <label className={DIALOG_LABEL}>
           Todoist CSV file

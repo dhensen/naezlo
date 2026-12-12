@@ -364,7 +364,7 @@ def read_export(data: bytes, *, list_name: str, reference: date, importer_name: 
                 422,
                 NOT_TODOIST,
                 "This is not a Todoist export: its first line must be TYPE,CONTENT,DESCRIPTION,…"
-                " (in Todoist: the project's menu, Export as a template, Export as file)",
+                " (in Todoist: the project's menu, Import and export, Export as CSV)",
             )
         reader = _Reader(list_name, reference, importer_name)
         count = 0
