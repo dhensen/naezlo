@@ -227,7 +227,7 @@ test('deleting asks in the row first', async () => {
   await waitFor(() => expect(remove.bodies).toHaveLength(1))
 })
 
-test('move up and move down work with the keyboard and keep the focus on the button', async () => {
+test('open items have a drag handle and move to the top or the bottom in one press', async () => {
   // A done item sits between the open ones: moving skips it.
   const tea = { ...TEA, position: 2 }
   const bread = { ...BREAD, position: 3 }
@@ -241,25 +241,46 @@ test('move up and move down work with the keyboard and keep the focus on the but
   })
   renderApp(PAGE)
 
-  const down = await screen.findByRole('button', { name: 'Move Buy milk down' })
-  expect(screen.getByRole('button', { name: 'Move Buy milk up' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Move Boil eggs down' })).toBeDisabled()
+  // Every open item has a handle to drag it by; a done one has none.
+  const handle = await screen.findByRole('button', { name: 'Move Buy milk' })
+  expect(handle).toHaveAccessibleDescription(/press Space, then the up and down arrow keys/)
+  expect(screen.getByRole('button', { name: 'Move Boil eggs' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Done (1)' }))
+  expect(screen.queryByRole('button', { name: 'Move Make tea' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Move Make tea to top' })).not.toBeInTheDocument()
+  // Already there: switched off.
+  expect(screen.getByRole('button', { name: 'Move Buy milk to top' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Move Boil eggs to bottom' })).toBeDisabled()
 
-  down.focus()
-  await userEvent.keyboard('{Enter}')
-  await waitFor(() => expect(titles()).toEqual(['Bake bread', 'Buy milk', 'Boil eggs']))
-  expect(screen.getByRole('button', { name: 'Move Buy milk down' })).toHaveFocus()
+  screen.getByRole('button', { name: 'Move Buy milk to bottom' }).focus()
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(titles()).toEqual(['Bake bread', 'Boil eggs', 'Buy milk']))
-  // At the bottom "down" is switched off: the focus is on "up".
-  expect(screen.getByRole('button', { name: 'Move Buy milk down' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Move Buy milk up' })).toHaveFocus()
-  // After the bread means before the eggs; after the eggs means at the end.
-  await waitFor(() => expect(moveMilk.bodies).toEqual([{ before_item_id: EGGS.id }, { before_item_id: null }]))
+  // At the bottom that button is switched off: the focus goes to the item's handle.
+  expect(screen.getByRole('button', { name: 'Move Buy milk to bottom' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Move Buy milk' })).toHaveFocus()
+  await waitFor(() => expect(moveMilk.bodies).toEqual([{ before_item_id: null }]))
 
-  await userEvent.click(screen.getByRole('button', { name: 'Move Boil eggs up' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Move Boil eggs to top' }))
   await waitFor(() => expect(titles()).toEqual(['Boil eggs', 'Bake bread', 'Buy milk']))
+  // Before the bread, the first open item: the done tea stays where it is.
   await waitFor(() => expect(moveEggs.bodies).toEqual([{ before_item_id: BREAD.id }]))
+})
+
+test('a reader, and the focus display, have nothing to move items with', async () => {
+  mockApi(routes({ ...BACKLOG, role: 'viewer', actions: ['read'] }))
+  const { unmount } = renderApp(PAGE)
+  await openItems()
+  expect(screen.queryByRole('button', { name: 'Move Buy milk' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Move Buy milk to top' })).not.toBeInTheDocument()
+  unmount()
+
+  // The focus display works through the list in its order; the order is changed in the list view.
+  mockApi(routes({ ...BACKLOG, display: 'focus' }))
+  renderApp(PAGE)
+  await userEvent.click(await screen.findByRole('button', { name: 'Show all items' }))
+  expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
+  expect(screen.queryByRole('button', { name: 'Move Buy milk' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Move Buy milk to top' })).not.toBeInTheDocument()
 })
 
 test('a change shows before the server answers and is undone with a message when it is rejected', async () => {

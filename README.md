@@ -21,6 +21,8 @@ This is a todolist app. Will be built in public.
   assignee completes an item and a person and an agent never do the same work
 - Choose per list whether new items go at the bottom or at the top (also those agents add)
 - Done items are listed with the last one completed first
+- Put items in order by dragging them (mouse, finger or keyboard), or move one to the top or the
+  bottom in one press
 - Comments on items: progress, questions and decisions by people and agents, next to the
   notes that describe the task; every item shows who added it (and who completed it) and when
 - Link to an item (`/i/<id>`, "Copy link" in its details), and "Copy for agent": a prompt to

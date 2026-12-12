@@ -13,12 +13,15 @@ import { FocusItem } from '../components/FocusItem'
 import { ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
+import { useDroppedOrder, useSortableRow } from '../components/sortable'
+import { SortableItems } from '../components/SortableItems'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { useDismiss } from '../components/useDismiss'
 import {
   addItem,
   doneItemsNewestFirst,
   isUnsaved,
+  moveAmongOpen,
   sameAssignee,
   useAssignees,
   useChangeItems,
@@ -346,7 +349,8 @@ const SMALL_DANGER_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm fon
 const ROW_DELETE_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-ink-300 sm:size-8 sm:p-0 sm:text-ink-500 sm:hover:text-red-700`
 const ITEM_LIST = 'item-list divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card'
 
-type Direction = 'up' | 'down'
+/** Where "Move to top" and "Move to bottom" put an item. */
+type End = 'top' | 'bottom'
 
 interface ItemsSectionProps {
   list: TodoList
@@ -445,34 +449,55 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
     addInput.current?.focus()
   }
 
+  // The order is changed in the list view, not in the focus display. While an item is not
+  // stored yet nothing moves: a move could name it as the item to go before.
+  const reorderable = canChange && !focused
+  const movesPaused = items.some(isUnsaved)
+  const [shownOpen, dropped] = useDroppedOrder(open)
+
   // A moved row is put back into the page, which can take the keyboard focus away from the
   // button that was pressed: give it back once the new order is shown. At the top or the
-  // bottom that button is switched off, so the other one gets it.
-  const moved = useRef<{ id: string; direction: Direction } | null>(null)
+  // bottom that button is switched off, so the row's drag handle gets it.
+  const moved = useRef<{ id: string; end: End } | null>(null)
   useLayoutEffect(() => {
     if (moved.current === null) {
       return
     }
-    const { id, direction } = moved.current
+    const { id, end } = moved.current
     moved.current = null
-    const button = (wanted: Direction) =>
+    const button = (wanted: string) =>
       openList.current?.querySelector<HTMLButtonElement>(`button[data-move="${id}:${wanted}"]:not(:disabled)`)
-    ;(button(direction) ?? button(direction === 'up' ? 'down' : 'up'))?.focus()
+    ;(button(end) ?? button('handle'))?.focus()
   }, [items])
 
-  /** Open items move among the open ones; the done ones in between keep their place. */
-  function move(item: Item, direction: Direction) {
-    const index = open.findIndex((candidate) => candidate.id === item.id)
-    let beforeItemId: string | null
-    if (direction === 'up') {
-      beforeItemId = open[index - 1].id
-    } else {
-      const next = items.findIndex((candidate) => candidate.id === open[index + 1].id)
-      beforeItemId = items[next + 1]?.id ?? null
+  /** One open item to another place among the open ones; the done ones keep theirs. */
+  function move(item: Item, index: number, end?: End) {
+    const itemChange = moveAmongOpen(items, item, index)
+    if (itemChange !== null) {
+      moved.current = end === undefined ? null : { id: item.id, end }
+      apply(itemChange)
     }
-    moved.current = { id: item.id, direction }
-    apply({ kind: 'move', item, beforeItemId })
   }
+
+  const openRows = (
+    <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
+      {shownOpen.map((item, index) => {
+        const row = { item, linked: item.id === linkedId, canChange, canComment, assignment, onChange: apply }
+        return reorderable ? (
+          <SortableItemRow
+            key={item.id}
+            {...row}
+            paused={movesPaused}
+            first={index === 0}
+            last={index === shownOpen.length - 1}
+            onMoveTo={(end) => move(item, end === 'top' ? 0 : open.length - 1, end)}
+          />
+        ) : (
+          <ItemRow key={item.id} {...row} />
+        )
+      })}
+    </ul>
+  )
 
   return (
     <section aria-label="Items" className="flex flex-col gap-4">
@@ -564,24 +589,21 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
       )}
       {listShown && (
         <div id={allItemsId} className="contents">
-          {open.length > 0 && (
-            <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
-              {open.map((item, index) => (
-                <ItemRow
-                  key={item.id}
-                  item={item}
-                  linked={item.id === linkedId}
-                  canChange={canChange}
-                  canComment={canComment}
-                  assignment={assignment}
-                  onChange={apply}
-                  onMove={(direction) => move(item, direction)}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < open.length - 1}
-                />
-              ))}
-            </ul>
-          )}
+          {open.length > 0 &&
+            (reorderable ? (
+              <SortableItems
+                items={shownOpen}
+                nameOf={(item) => item.title}
+                onMove={(item, index) => {
+                  dropped(item, index)
+                  move(item, index)
+                }}
+              >
+                {openRows}
+              </SortableItems>
+            ) : (
+              openRows
+            ))}
           {done.length > 0 && (
             <div className="flex flex-col gap-2">
               <button
@@ -648,23 +670,29 @@ interface ItemRowProps {
   canComment: boolean
   assignment: Assignment
   onChange: (change: ItemChange) => void
-  /** Left out for a done item: only open items have an order to work through. */
-  onMove?: (direction: Direction) => void
-  canMoveUp?: boolean
-  canMoveDown?: boolean
+  /** Only for an open item where the order can be changed: only open items have an order to work through. */
+  moves?: RowMoves
 }
 
-function ItemRow({
-  item,
-  linked = false,
-  canChange,
-  canComment,
-  assignment,
-  onChange,
-  onMove,
-  canMoveUp = false,
-  canMoveDown = false,
-}: ItemRowProps) {
+/** What a row needs to be moved: its drag handle and "Move to top" / "Move to bottom". */
+interface RowMoves {
+  sortable: ReturnType<typeof useSortableRow>
+  /** Nothing moves for now (an item is not stored yet). */
+  paused: boolean
+  first: boolean
+  last: boolean
+  onMoveTo: (end: End) => void
+}
+
+interface SortableItemRowProps extends Omit<ItemRowProps, 'moves'>, Omit<RowMoves, 'sortable'> {}
+
+/** An open item that can be dragged to another place, inside `SortableItems`. */
+function SortableItemRow({ paused, first, last, onMoveTo, ...row }: SortableItemRowProps) {
+  const sortable = useSortableRow(row.item.id, paused || isUnsaved(row.item))
+  return <ItemRow {...row} moves={{ sortable, paused, first, last, onMoveTo }} />
+}
+
+function ItemRow({ item, linked = false, canChange, canComment, assignment, onChange, moves }: ItemRowProps) {
   // The item's details under the row: its notes, who added (and completed) it, its comments.
   const [notesShown, setNotesShown] = useState(linked)
   const [notesShownFor, setNotesShownFor] = useState(linked)
@@ -693,16 +721,54 @@ function ItemRow({
   // Where assignment is required only the assignee ticks an item off; anyone reopens it.
   const canTick = canChange && (done || !assignment.required || mine)
 
+  const dragging = moves?.sortable.dragging ?? false
+  // The row is both the target of a link (scrolled to) and, for an open item, a sortable row.
+  const sortableRef = moves?.sortable.rowRef
+  const rowRef = useCallback(
+    (node: HTMLLIElement | null) => {
+      row.current = node
+      sortableRef?.(node)
+    },
+    [sortableRef],
+  )
+
   return (
     <li
-      ref={row}
+      ref={rowRef}
+      style={moves?.sortable.style}
       aria-busy={waiting || undefined}
-      className={`flex flex-col gap-2 px-3 py-3 sm:px-4 ${linked ? 'animate-linked first:rounded-t-xl last:rounded-b-xl' : ''}`}
+      className={`reveal-group flex flex-col gap-2 px-3 py-3 sm:px-4 ${
+        dragging ? 'relative z-10 rounded-lg bg-white shadow-float ring-1 ring-ink-200' : ''
+      } ${linked ? 'animate-linked first:rounded-t-xl last:rounded-b-xl' : ''}`}
     >
       <div className="flex items-start gap-x-1">
+        {moves && (
+          // Only the handle starts a drag (`touch-none`): a finger anywhere else scrolls the page.
+          <button
+            type="button"
+            {...moves.sortable.handle}
+            aria-label={`Move ${item.title}`}
+            title="Drag to move"
+            data-move={`${item.id}:handle`}
+            className={`-my-1 -ml-2 flex h-9 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-ink-400 hover:bg-ink-100 hover:text-ink-700 aria-disabled:cursor-default aria-disabled:hover:bg-transparent sm:-ml-3 sm:h-8 sm:w-6 ${
+              dragging ? 'cursor-grabbing bg-ink-100 text-ink-700' : 'reveal'
+            }`}
+          >
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="size-4">
+              <circle cx="6" cy="3.5" r="1.25" />
+              <circle cx="10" cy="3.5" r="1.25" />
+              <circle cx="6" cy="8" r="1.25" />
+              <circle cx="10" cy="8" r="1.25" />
+              <circle cx="6" cy="12.5" r="1.25" />
+              <circle cx="10" cy="12.5" r="1.25" />
+            </svg>
+          </button>
+        )}
         {canTick ? (
           // The label is the part that is pressed: 40px, around a much smaller box.
-          <label className="-my-1.5 -ml-2 flex size-10 shrink-0 cursor-pointer items-center justify-center">
+          <label
+            className={`-my-1.5 flex size-10 shrink-0 cursor-pointer items-center justify-center ${moves ? '-ml-1' : '-ml-2'}`}
+          >
             <input
               type="checkbox"
               aria-label={`Mark ${item.title} as done`}
@@ -841,10 +907,20 @@ function ItemRow({
                 </>
               ) : (
                 <>
-                  {onMove && (
+                  {moves && (
                     <>
-                      <MoveButton item={item} direction="up" disabled={waiting || !canMoveUp} onMove={onMove} />
-                      <MoveButton item={item} direction="down" disabled={waiting || !canMoveDown} onMove={onMove} />
+                      <MoveToButton
+                        item={item}
+                        end="top"
+                        disabled={waiting || moves.paused || moves.first}
+                        onMove={moves.onMoveTo}
+                      />
+                      <MoveToButton
+                        item={item}
+                        end="bottom"
+                        disabled={waiting || moves.paused || moves.last}
+                        onMove={moves.onMoveTo}
+                      />
                     </>
                   )}
                   <button
@@ -983,23 +1059,24 @@ function RowIcon({ className = '', children }: { className?: string; children: R
   )
 }
 
-interface MoveButtonProps {
+interface MoveToButtonProps {
   item: Item
-  direction: Direction
+  end: End
   disabled: boolean
-  onMove: (direction: Direction) => void
+  onMove: (end: End) => void
 }
 
-function MoveButton({ item, direction, disabled, onMove }: MoveButtonProps) {
+/** "Move to top" or "Move to bottom": dragging in one press, for the keyboard and long lists. */
+function MoveToButton({ item, end, disabled, onMove }: MoveToButtonProps) {
   return (
     <button
       type="button"
-      aria-label={`Move ${item.title} ${direction}`}
-      data-move={`${item.id}:${direction}`}
-      title={direction === 'up' ? 'Move up' : 'Move down'}
+      aria-label={`Move ${item.title} to ${end}`}
+      data-move={`${item.id}:${end}`}
+      title={`Move to ${end}`}
       disabled={disabled}
-      className={SMALL_BUTTON}
-      onClick={() => onMove(direction)}
+      className={`whitespace-nowrap ${SMALL_BUTTON}`}
+      onClick={() => onMove(end)}
     >
       <svg
         viewBox="0 0 16 16"
@@ -1011,9 +1088,13 @@ function MoveButton({ item, direction, disabled, onMove }: MoveButtonProps) {
         aria-hidden="true"
         className="size-4"
       >
-        {direction === 'up' ? <path d="M8 13V3.5M3.5 7.5 8 3l4.5 4.5" /> : <path d="M8 3v9.5M3.5 8.5 8 13l4.5-4.5" />}
+        {end === 'top' ? (
+          <path d="M3 2.5h10M8 14V6M4 9.5 8 5.5l4 4" />
+        ) : (
+          <path d="M3 13.5h10M8 2v8M4 6.5l4 4 4-4" />
+        )}
       </svg>
-      <span className="sm:hidden">{direction === 'up' ? 'Up' : 'Down'}</span>
+      <span className="sm:hidden">{end === 'top' ? 'To top' : 'To bottom'}</span>
     </button>
   )
 }

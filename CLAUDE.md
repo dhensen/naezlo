@@ -449,6 +449,12 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - Optimistic changes show a tick later (`onMutate` is async): in Playwright use `.click()` on such a
   checkbox, not `.check()` / `.uncheck()` (they fail when the box leaves the list), and wrap an action in
   `saved(page, method, action)` (`frontend/e2e/items.spec.ts`) before a reload, so the request is done.
+- Reordering items: drag and drop with @dnd-kit (`SortableItems` in `frontend/src/components/SortableItems.tsx`,
+  `useSortableRow` / `useDroppedOrder` in `components/sortable.ts`), plus "Move to top" / "Move to bottom" in the row's
+  quiet actions. Both end in one `move` `ItemChange` from `moveAmongOpen(items, item, index)` (`src/items/hooks.ts`),
+  which keeps done items in place. The handle is named "Move <title>": in Playwright use `{ exact: true }`, or
+  "Move <title> to top" matches too. A drag only starts on the handle (`touch-none`). Browser drags (mouse, keyboard,
+  touch through CDP `Input.dispatchTouchEvent`) are in `frontend/e2e/reorder.spec.ts`; jsdom cannot drag.
 - Vitest fixture `item(list, id, title, overrides)` (`src/test/api.ts`); a test that renders a list
   page mocks `GET /api/lists/<id>` and `GET /api/lists/<id>/items`. `recorded(answer)` in
   `src/pages/ListPage.test.tsx` gives a route that keeps the request bodies.
