@@ -486,3 +486,62 @@ The problem: an agent works through a list while someone has it open, and the pa
 - **Hover with a mouse, always on touch**: with a mouse the two buttons show while the pointer is on the row or the keyboard is in it (`reveal-group` / `reveal` in `frontend/src/index.css`, inside `@media (hover: hover) and (pointer: fine)`), so the sidebar stays quiet. A touch screen has no hover, so there they are always shown, and 36px in the drawer: a "+" that only appears on hover cannot be found with a thumb. They also stay in sight when they are the next thing to do: the "+" while there are no projects, the arrow while the projects are folded.
 - **Lists under their project**: projects contain lists, so the sidebar is a tree: every project has its lists under it, each a link with its own number of open items. An arrow in front of the project ("Hide lists of …" / "Show lists of …") folds one project's lists away; which projects are folded is remembered in the browser too. The lists come from the project page's own query (`useProjectLists`, `GET /api/projects/{id}/lists`), one request per unfolded project, instead of a new organization-wide route: that query already follows every change to a list or its items (the project's live updates, the list mutations, `useChangeItems`), so the sidebar needs no invalidation of its own. A folded project does not fetch its lists. The nested list is named after its project (not "Lists of …", which a search for the project page's "Lists" would also match). Browser specs find a list's link `within` `main` (or the sidebar), as for projects.
 - **Open items per project**: `ProjectOut.open_item_count` is the number of open items in the lists of the project that the caller can see (`open_item_counts` in `services/projects.py`, on `accessible_lists`), so a list hidden by a `none` list grant does not count. The sidebar shows it at the right of the project, not when it is zero. The number is not part of the link's name (tests and screen readers find a project by its name); it is the link's description ("7 open items"). The sidebar is fetched again after the user's own item changes (`useChangeItems`), after a list is deleted, and on a live change to any list.
+
+## Sharing with invited people (2026-12-12)
+
+The problem: a person could only be given a project or list role after their first sign-in, so
+sharing with someone new took two visits: invite them, wait, then share.
+
+- **Pending grants are their own tables**, `pending_project_grants` and `pending_list_grants`
+  (`invitation_id`, `project_id` / `list_id`, `role` with the existing types `project_role` and
+  `list_role`, so `none` on a list; unique per invitation and target). They are deleted with their
+  invitation, project or list. Not a third `principal_kind`: that type is also the actor of every
+  audit event and the kind of an assignee, and an invitation is neither; it does not act and has no
+  permissions. No permission rule reads the pending tables: they give nobody access until they are
+  turned into grants. They do not count for the last-admin rule of a project either.
+- **The grants API takes them as a third kind of grantee**: `principal_kind` in the grant shapes
+  is `GranteeKind` (`user | agent | invitation`); `principal_id` is the invitation's id, `name` and
+  `email` its address. `GET .../grants` lists them with the others in one order (oldest first, by
+  the UUIDv7 ids of both tables), `PUT` creates or changes them and `DELETE .../grants/{id}` takes
+  either kind of id. An invitation of another organization (or an unknown one) is the usual 422
+  `invalid_principal`. The same people as before may do it: project admins, list admins. The
+  inherited grants of a list include the project's pending ones.
+- **Who can be picked**: `GET /api/orgs/{org_id}/invitees` (`[{id, email}]`) is open to every member,
+  because a project admin does not have to manage the organization; the full invitations list (role,
+  inviter) stays with owners and admins. Members already see each other's addresses.
+- **Sharing with an address**: `POST /api/projects/{id}/grants/invite` and
+  `POST /api/lists/{id}/grants/invite` (`{email, role}`, same admin dependency as `PUT`) give the
+  role to the member with that address, else to its pending invitation, else invite the address to
+  the organization as a member first (or add it at once when it has an account, as
+  `POST .../invitations` does). Only that last step needs an owner or admin of the organization:
+  anyone else gets 403 for an address that is nobody yet and nothing is created. The answer is
+  `{status: granted | added | invited, message, email_sent, grant}`; the mail is the usual
+  invitation (or "added") mail with one sentence more that names what was shared, sent with
+  `try_send` after the change is flushed. `services/sharing.py` (`grantee_for_email`) decides; the
+  messages come from `announce_invitation` / `announce_added` in `api/invitations.py`, shared with
+  the invite route.
+- **Acceptance**: `accept_pending_invitations` (every sign-in) turns the pending grants of each
+  invitation into grants of the user before it deletes the invitation, in the same transaction.
+  A grant the user has already on that project or list is kept (that only happens when an
+  invitation and a membership exist at once, a race). Each new grant is recorded as
+  `project_grant.accepted` / `list_grant.accepted` by the new member, with `principal`, `role {old:
+  null, new}` and `invitation {id, email}` in the details; the log says "accepted the invitation
+  and got the role Editor on the project". A new action rather than `*_grant.set`, because the
+  actor did not give the role to themselves.
+- **Audit and revoking**: setting, changing and revoking a pending grant record `*_grant.set` /
+  `*_grant.revoked` with `principal: {kind: "invitation", id, name: <email>}` ("gave
+  alan@example.com (invited) the role Viewer"). Revoking the invitation records a `*_grant.revoked`
+  for each of its pending grants (`drop_pending_grants`), so a project's log does not show a role
+  that never ends; `revoke_invitation` takes the acting `Principal` for that. Deleting a project or a
+  list records only its own event, as before.
+- **UI**: the share dialog's picker is a combobox now instead of a `<select>`: typing filters
+  members (name or address), invited addresses ("alan@example.com · invited") and agents, grouped.
+  For owners and admins of the organization (`organization.role` from `/api/me`) a typed address
+  that matches no member and no invitation adds "Invite <address>"; the button then says "Invite"
+  and the answer's `message` is shown in a note. Others get a sentence that only owners and admins
+  can invite someone new. A pending grant is a row with the marker "Invited" and the address as its
+  name, changed and removed like any other.
+- **Not done**: assigning items to an invited person; an agent cannot be invited (it exists from
+  the Agents page on). The invitations section of the settings page does not show what an invitation
+  was given.
+

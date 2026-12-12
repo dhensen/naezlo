@@ -3,6 +3,8 @@
 Someone who already has an account becomes a member right away; anyone else gets a pending
 invitation that turns into a membership on their next sign-in. The emails about it are in
 `services/invitation_mails.py`; the routes send them, and nothing here depends on one.
+A pending invitation can carry project and list grants (`services/pending_grants.py`): they
+become grants on acceptance and go with the invitation when it is revoked.
 """
 
 import uuid
@@ -20,6 +22,8 @@ from naezlo.models import (
     User,
     normalize_email,
 )
+from naezlo.principals import Principal
+from naezlo.services.pending_grants import accept_pending_grants, drop_pending_grants
 
 
 def membership_role(role: InvitationRole) -> MembershipRole:
@@ -101,18 +105,21 @@ async def get_invitation(
 
 
 async def revoke_invitation(
-    session: AsyncSession, organization_id: uuid.UUID, invitation_id: uuid.UUID
+    session: AsyncSession, actor: Principal, organization_id: uuid.UUID, invitation_id: uuid.UUID
 ) -> None:
-    """Delete a pending invitation; 404 when the organization has no such invitation."""
+    """Delete a pending invitation and its pending grants, on behalf of `actor` (for the audit
+    log of the projects and lists it was given a role on); 404 when the organization has no
+    such invitation."""
     invitation = await get_invitation(session, organization_id, invitation_id)
-    await session.delete(invitation)
-    await session.flush()
+    await drop_pending_grants(session, actor, invitation)
 
 
 async def accept_pending_invitations(session: AsyncSession, user: User) -> None:
-    """Turn every pending invitation for the user's email into a membership.
+    """Turn every pending invitation for the user's email into a membership, and its pending
+    grants into grants of the user.
 
-    Called on sign-in. An invitation to an organization the user is in already is just removed.
+    Called on sign-in. An invitation to an organization the user is in already makes no
+    membership; its grants are still given, except where the user has a grant already.
     """
     invitations = (
         await session.scalars(
@@ -135,5 +142,6 @@ async def accept_pending_invitations(session: AsyncSession, user: User) -> None:
                     role=membership_role(invitation.role),
                 )
             )
+        await accept_pending_grants(session, invitation, user)
         await session.delete(invitation)
     await session.flush()

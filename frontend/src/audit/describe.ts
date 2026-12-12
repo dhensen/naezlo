@@ -68,8 +68,18 @@ function assignmentSentence(event: AuditEvent, item: string): string {
 
 function grantSentence(event: AuditEvent, where: string): string {
   const principal = isRecord(event.details.principal) ? event.details.principal : {}
-  const name = text(principal.name, principal.kind === 'agent' ? 'an agent' : 'someone')
+  // A grant for an invitation waits for the sign-in; its name is the invited address.
+  const name =
+    principal.kind === 'invitation'
+      ? `${text(principal.name, 'someone')} (invited)`
+      : text(principal.name, principal.kind === 'agent' ? 'an agent' : 'someone')
   const role = event.details.role
+  if (event.action.endsWith('.accepted')) {
+    const accepted = isRecord(role) ? role.new : undefined
+    return accepted === 'none'
+      ? `accepted the invitation, with no access ${where}`
+      : `accepted the invitation and got the role ${roleLabel(accepted)} ${where}`
+  }
   if (event.action.endsWith('.revoked')) {
     return `removed the role ${roleLabel(role)} of ${name} ${where}`
   }
@@ -119,9 +129,11 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
       return assignmentSentence(event, item)
     case 'project_grant.set':
     case 'project_grant.revoked':
+    case 'project_grant.accepted':
       return grantSentence(event, 'on the project')
     case 'list_grant.set':
     case 'list_grant.revoked':
+    case 'list_grant.accepted':
       return grantSentence(event, listOf(event, context, 'on').trimStart())
     default:
       return `did something else (${event.action})`

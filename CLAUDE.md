@@ -450,6 +450,16 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - `<Dialog wide>` is for a dialog with rows of data. Vitest fixtures for sharing: `GRACE`, `ADA_MEMBER`,
   `CLAUDE_AGENT`, `userGrant(id, member, role)`, `agentGrant(id, agent, role)` (`src/test/api.ts`); a test
   that opens a share dialog mocks `GET /api/orgs/<id>/members` and `.../agents` for the picker.
+- Pending grants (a project or list role for an invitation): models `PendingProjectGrant` /
+  `PendingListGrant` (`models/pending_grant.py`), `services/pending_grants.py` (`GranteeKind`, set /
+  revoke per target, `accept_pending_grants` on sign-in, `drop_pending_grants` on revoke). The grant
+  routes take `principal_kind: "invitation"` and list them with the others; `POST .../grants/invite
+  {email, role}` shares with an address (`grantee_for_email` in `services/sharing.py`; only org
+  owners and admins invite someone new). Permission rules never read the pending tables.
+- The share dialog's picker is a combobox ("Person or agent"): in tests type in it and click the
+  `option` (`pick` in `ShareDialogs.test.tsx` and `frontend/e2e/sharing.spec.ts`), never `selectOption`.
+  A test that opens a share dialog also mocks `GET /api/orgs/<id>/invitees`; fixtures `ALAN_INVITED`,
+  `invitationGrant(id, invitee, role)`.
 - E2E: a second person joins the first one's organization with `page.request.post('/api/orgs/<id>/invitations',
   { data: { email } })` after they signed in once in their own context (`frontend/e2e/sharing.spec.ts`).
 - Agents in the UI: the page is `/o/:orgSlug/agents` (`src/pages/AgentsPage.tsx`), dialogs in

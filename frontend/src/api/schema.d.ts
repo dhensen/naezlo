@@ -335,6 +335,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lists/{list_id}/grants/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Share By Email Route
+         * @description Share the list with an email address, as `POST /api/projects/{id}/grants/invite` does
+         *     for a project: inviting someone new needs an owner or admin of the organization (403).
+         */
+        post: operations["share_by_email_route_api_lists__list_id__grants_invite_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lists/{list_id}/grants/{grant_id}": {
         parameters: {
             query?: never;
@@ -585,6 +606,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/invitees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitees Route
+         * @description The pending invitations of the organization, for every member: a project or list admin
+         *     may share with an invited person without managing the organization.
+         */
+        get: operations["list_invitees_route_api_orgs__org_id__invitees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/members": {
         parameters: {
             query?: never;
@@ -686,6 +728,28 @@ export interface paths {
         /** Set Grant Route */
         put: operations["set_grant_route_api_projects__project_id__grants_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/grants/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Share By Email Route
+         * @description Share the project with an email address: the member or the pending invitation with that
+         *     address gets the role. Anyone else is invited to the organization as a member first, which
+         *     only its owners and admins may do (403 for others); the role waits for their sign-in.
+         */
+        post: operations["share_by_email_route_api_projects__project_id__grants_invite_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1056,7 +1120,7 @@ export interface components {
              * Format: uuid
              */
             principal_id: string;
-            principal_kind: components["schemas"]["PrincipalKind"];
+            principal_kind: components["schemas"]["GranteeKind"];
             role: components["schemas"]["ProjectRole"];
         };
         /** GrantOut */
@@ -1080,7 +1144,7 @@ export interface components {
              * Format: uuid
              */
             principal_id: string;
-            principal_kind: components["schemas"]["PrincipalKind"];
+            principal_kind: components["schemas"]["GranteeKind"];
             role: components["schemas"]["ProjectRole"];
             /**
              * Updated At
@@ -1088,6 +1152,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * GranteeKind
+         * @description Who a grant is for: a user or an agent (a `PrincipalKind`), or an invitation, whose grant
+         *     waits until the invited person signs in.
+         * @enum {string}
+         */
+        GranteeKind: "user" | "agent" | "invitation";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1154,6 +1225,20 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /**
+         * InviteeOut
+         * @description A pending invitation as the sharing dialogs offer it: who can get a grant before they
+         *     sign in.
+         */
+        InviteeOut: {
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** ItemIn */
         ItemIn: {
@@ -1254,7 +1339,7 @@ export interface components {
              * Format: uuid
              */
             principal_id: string;
-            principal_kind: components["schemas"]["PrincipalKind"];
+            principal_kind: components["schemas"]["GranteeKind"];
             role: components["schemas"]["ListRole"];
         };
         /** ListGrantOut */
@@ -1278,7 +1363,7 @@ export interface components {
              * Format: uuid
              */
             principal_id: string;
-            principal_kind: components["schemas"]["PrincipalKind"];
+            principal_kind: components["schemas"]["GranteeKind"];
             role: components["schemas"]["ListRole"];
             /**
              * Updated At
@@ -1371,6 +1456,31 @@ export interface components {
          * @enum {string}
          */
         ListRole: "none" | "viewer" | "editor" | "admin";
+        /** ListShareByEmailIn */
+        ListShareByEmailIn: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            role: components["schemas"]["ListRole"];
+        };
+        /**
+         * ListShareByEmailOut
+         * @description As for a project (`ShareByEmailOut`), with the list grant.
+         */
+        ListShareByEmailOut: {
+            /** Email Sent */
+            email_sent: boolean;
+            grant: components["schemas"]["ListGrantOut"];
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "granted" | "added" | "invited";
+        };
         /** LiveChangeOut */
         LiveChangeOut: {
             /** List Id */
@@ -1519,6 +1629,33 @@ export interface components {
             raw_data?: string | null;
             /** Retry */
             retry?: number | null;
+        };
+        /** ShareByEmailIn */
+        ShareByEmailIn: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            role: components["schemas"]["ProjectRole"];
+        };
+        /**
+         * ShareByEmailOut
+         * @description `status`: `granted` (a member or a pending invitation had this address), `added` (it has
+         *     an account and is a member now) or `invited` (a new invitation; the grant waits for the
+         *     sign-in). `email_sent` tells whether the person was emailed; `message` says it in words.
+         */
+        ShareByEmailOut: {
+            /** Email Sent */
+            email_sent: boolean;
+            grant: components["schemas"]["GrantOut"];
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "granted" | "added" | "invited";
         };
         /** UserOut */
         UserOut: {
@@ -2226,6 +2363,41 @@ export interface operations {
             };
         };
     };
+    share_by_email_route_api_lists__list_id__grants_invite_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListShareByEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListShareByEmailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     revoke_grant_route_api_lists__list_id__grants__grant_id__delete: {
         parameters: {
             query?: never;
@@ -2849,6 +3021,37 @@ export interface operations {
             };
         };
     };
+    list_invitees_route_api_orgs__org_id__invitees_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_members_route_api_orgs__org_id__members_get: {
         parameters: {
             query?: never;
@@ -3198,6 +3401,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GrantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_by_email_route_api_projects__project_id__grants_invite_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareByEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareByEmailOut"];
                 };
             };
             /** @description Validation Error */

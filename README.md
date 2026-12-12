@@ -12,6 +12,8 @@ This is a todolist app. Will be built in public.
 - Per project, multiple lists
 - ACL Per project
 - ACL Per list
+- Share a project or a list with someone who is not in the organization yet: type their email
+  address in the share dialog; they are invited and get that access when they first sign in
 - New user gets a default organization, does not have to be a business per se, it's just there in case user wants to expand
 - Allow AI agents to use lists
 - Mark a list as AI-only, human only or mixed (default if AI is onboarded)

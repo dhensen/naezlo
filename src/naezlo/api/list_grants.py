@@ -1,28 +1,39 @@
-"""List grants: who has their own role on a list. List admins only."""
+"""List grants: who has their own role on a list. List admins only.
+
+As on a project, a grant can be for a pending invitation, and `POST .../grants/invite` shares
+with an email address.
+"""
 
 import uuid
 from datetime import datetime
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.api.deps import ListAdminContextDep
-from naezlo.api.project_grants import GrantOut, grant_out
+from naezlo.api.deps import ListAdminContextDep, ListContext
+from naezlo.api.project_grants import GrantOut, ShareStatus, announce_share, grant_out
+from naezlo.config import SettingsDep
 from naezlo.db import SessionDep
-from naezlo.models import ListRole, PrincipalKind
+from naezlo.mailer import MailerDep
+from naezlo.models import ListRole, Organization, PrincipalKind
 from naezlo.services.list_grants import (
     ListGrantView,
     list_list_grants,
+    pending_list_view,
     revoke_list_grant,
     set_list_grant,
 )
+from naezlo.services.pending_grants import GranteeKind, set_pending_list_grant
 from naezlo.services.project_grants import list_project_grants
+from naezlo.services.sharing import grantee_for_email
 
 router = APIRouter(prefix="/lists/{list_id}/grants", tags=["list grants"])
 
 
 class ListGrantIn(BaseModel):
-    principal_kind: PrincipalKind
+    # `invitation`: a pending invitation of the organization (`principal_id` is its id).
+    principal_kind: GranteeKind
     principal_id: uuid.UUID
     # `none` hides the list from the principal, whatever their role on the project.
     role: ListRole
@@ -30,7 +41,8 @@ class ListGrantIn(BaseModel):
 
 class ListGrantOut(BaseModel):
     id: uuid.UUID
-    principal_kind: PrincipalKind
+    # `invitation` for a pending grant: `name` and `email` are the invited address.
+    principal_kind: GranteeKind
     principal_id: uuid.UUID
     name: str
     email: str | None
@@ -39,10 +51,24 @@ class ListGrantOut(BaseModel):
     updated_at: datetime
 
 
+class ListShareByEmailIn(BaseModel):
+    email: EmailStr
+    role: ListRole
+
+
+class ListShareByEmailOut(BaseModel):
+    """As for a project (`ShareByEmailOut`), with the list grant."""
+
+    status: ShareStatus
+    message: str
+    email_sent: bool
+    grant: ListGrantOut
+
+
 def _grant_out(view: ListGrantView) -> ListGrantOut:
     return ListGrantOut(
         id=view.grant.id,
-        principal_kind=view.grant.principal_kind,
+        principal_kind=view.kind,
         principal_id=view.principal_id,
         name=view.name,
         email=view.email,
@@ -68,20 +94,62 @@ async def list_inherited_grants_route(
     return [grant_out(view) for view in await list_project_grants(session, ctx.project)]
 
 
-@router.put("")
-async def set_grant_route(
-    body: ListGrantIn, ctx: ListAdminContextDep, session: SessionDep
-) -> ListGrantOut:
-    view = await set_list_grant(
+async def _set_grant(
+    ctx: ListContext,
+    session: AsyncSession,
+    kind: GranteeKind,
+    principal_id: uuid.UUID,
+    role: ListRole,
+) -> ListGrantView:
+    if kind is GranteeKind.INVITATION:
+        grant, invitation = await set_pending_list_grant(
+            session, ctx.principal, ctx.todo_list, ctx.project, principal_id, role
+        )
+        return pending_list_view(grant, invitation)
+    return await set_list_grant(
         session,
         ctx.principal,
         ctx.todo_list,
         ctx.project,
-        body.principal_kind,
-        body.principal_id,
-        body.role,
+        PrincipalKind(kind.value),
+        principal_id,
+        role,
     )
+
+
+@router.put("")
+async def set_grant_route(
+    body: ListGrantIn, ctx: ListAdminContextDep, session: SessionDep
+) -> ListGrantOut:
+    view = await _set_grant(ctx, session, body.principal_kind, body.principal_id, body.role)
     return _grant_out(view)
+
+
+@router.post("/invite")
+async def share_by_email_route(
+    body: ListShareByEmailIn,
+    ctx: ListAdminContextDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    mailer: MailerDep,
+) -> ListShareByEmailOut:
+    """Share the list with an email address, as `POST /api/projects/{id}/grants/invite` does
+    for a project: inviting someone new needs an owner or admin of the organization (403)."""
+    organization = await session.get_one(Organization, ctx.project.organization_id)
+    grantee = await grantee_for_email(session, organization, ctx.user, body.email)
+    view = await _set_grant(ctx, session, grantee.kind, grantee.id, body.role)
+    sent, message = await announce_share(
+        settings,
+        mailer,
+        organization,
+        ctx.user,
+        grantee,
+        view.email or body.email,
+        f'the list "{ctx.todo_list.name}"',
+    )
+    return ListShareByEmailOut(
+        status=grantee.status, message=message, email_sent=sent, grant=_grant_out(view)
+    )
 
 
 @router.delete("/{grant_id}", status_code=204)

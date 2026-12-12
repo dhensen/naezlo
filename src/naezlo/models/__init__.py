@@ -18,6 +18,7 @@ from naezlo.models.oauth import (
     OAuthRefreshToken,
 )
 from naezlo.models.organization import Membership, MembershipRole, Organization
+from naezlo.models.pending_grant import PendingListGrant, PendingProjectGrant
 from naezlo.models.project import Project
 from naezlo.models.project_grant import PrincipalKind, ProjectGrant, ProjectRole
 from naezlo.models.todo_list import ListMode, TodoList
@@ -44,6 +45,8 @@ __all__ = [
     "OAuthClient",
     "OAuthRefreshToken",
     "Organization",
+    "PendingListGrant",
+    "PendingProjectGrant",
     "PrincipalKind",
     "Project",
     "ProjectGrant",

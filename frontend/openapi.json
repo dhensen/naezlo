@@ -509,7 +509,7 @@
             "type": "string"
           },
           "principal_kind": {
-            "$ref": "#/components/schemas/PrincipalKind"
+            "$ref": "#/components/schemas/GranteeKind"
           },
           "role": {
             "$ref": "#/components/schemas/ProjectRole"
@@ -556,7 +556,7 @@
             "type": "string"
           },
           "principal_kind": {
-            "$ref": "#/components/schemas/PrincipalKind"
+            "$ref": "#/components/schemas/GranteeKind"
           },
           "role": {
             "$ref": "#/components/schemas/ProjectRole"
@@ -579,6 +579,16 @@
         ],
         "title": "GrantOut",
         "type": "object"
+      },
+      "GranteeKind": {
+        "description": "Who a grant is for: a user or an agent (a `PrincipalKind`), or an invitation, whose grant\nwaits until the invited person signs in.",
+        "enum": [
+          "user",
+          "agent",
+          "invitation"
+        ],
+        "title": "GranteeKind",
+        "type": "string"
       },
       "HTTPValidationError": {
         "properties": {
@@ -725,6 +735,26 @@
           "name"
         ],
         "title": "InvitedByOut",
+        "type": "object"
+      },
+      "InviteeOut": {
+        "description": "A pending invitation as the sharing dialogs offer it: who can get a grant before they\nsign in.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "title": "InviteeOut",
         "type": "object"
       },
       "ItemIn": {
@@ -977,7 +1007,7 @@
             "type": "string"
           },
           "principal_kind": {
-            "$ref": "#/components/schemas/PrincipalKind"
+            "$ref": "#/components/schemas/GranteeKind"
           },
           "role": {
             "$ref": "#/components/schemas/ListRole"
@@ -1024,7 +1054,7 @@
             "type": "string"
           },
           "principal_kind": {
-            "$ref": "#/components/schemas/PrincipalKind"
+            "$ref": "#/components/schemas/GranteeKind"
           },
           "role": {
             "$ref": "#/components/schemas/ListRole"
@@ -1271,6 +1301,57 @@
         ],
         "title": "ListRole",
         "type": "string"
+      },
+      "ListShareByEmailIn": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ListRole"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "ListShareByEmailIn",
+        "type": "object"
+      },
+      "ListShareByEmailOut": {
+        "description": "As for a project (`ShareByEmailOut`), with the list grant.",
+        "properties": {
+          "email_sent": {
+            "title": "Email Sent",
+            "type": "boolean"
+          },
+          "grant": {
+            "$ref": "#/components/schemas/ListGrantOut"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "granted",
+              "added",
+              "invited"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "email_sent",
+          "grant"
+        ],
+        "title": "ListShareByEmailOut",
+        "type": "object"
       },
       "LiveChangeOut": {
         "properties": {
@@ -1628,6 +1709,57 @@
           }
         },
         "title": "ServerSentEvent",
+        "type": "object"
+      },
+      "ShareByEmailIn": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ProjectRole"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "ShareByEmailIn",
+        "type": "object"
+      },
+      "ShareByEmailOut": {
+        "description": "`status`: `granted` (a member or a pending invitation had this address), `added` (it has\nan account and is a member now) or `invited` (a new invitation; the grant waits for the\nsign-in). `email_sent` tells whether the person was emailed; `message` says it in words.",
+        "properties": {
+          "email_sent": {
+            "title": "Email Sent",
+            "type": "boolean"
+          },
+          "grant": {
+            "$ref": "#/components/schemas/GrantOut"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "granted",
+              "added",
+              "invited"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "email_sent",
+          "grant"
+        ],
+        "title": "ShareByEmailOut",
         "type": "object"
       },
       "UserOut": {
@@ -2699,6 +2831,60 @@
         ]
       }
     },
+    "/api/lists/{list_id}/grants/invite": {
+      "post": {
+        "description": "Share the list with an email address, as `POST /api/projects/{id}/grants/invite` does\nfor a project: inviting someone new needs an owner or admin of the organization (403).",
+        "operationId": "share_by_email_route_api_lists__list_id__grants_invite_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListShareByEmailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListShareByEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share By Email Route",
+        "tags": [
+          "list grants"
+        ]
+      }
+    },
     "/api/lists/{list_id}/grants/{grant_id}": {
       "delete": {
         "operationId": "revoke_grant_route_api_lists__list_id__grants__grant_id__delete",
@@ -3648,6 +3834,54 @@
         ]
       }
     },
+    "/api/orgs/{org_id}/invitees": {
+      "get": {
+        "description": "The pending invitations of the organization, for every member: a project or list admin\nmay share with an invited person without managing the organization.",
+        "operationId": "list_invitees_route_api_orgs__org_id__invitees_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InviteeOut"
+                  },
+                  "title": "Response List Invitees Route Api Orgs  Org Id  Invitees Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Invitees Route",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
     "/api/orgs/{org_id}/members": {
       "get": {
         "operationId": "list_members_route_api_orgs__org_id__members_get",
@@ -4258,6 +4492,60 @@
           }
         },
         "summary": "Set Grant Route",
+        "tags": [
+          "project grants"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/grants/invite": {
+      "post": {
+        "description": "Share the project with an email address: the member or the pending invitation with that\naddress gets the role. Anyone else is invited to the organization as a member first, which\nonly its owners and admins may do (403 for others); the role waits for their sign-in.",
+        "operationId": "share_by_email_route_api_projects__project_id__grants_invite_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareByEmailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareByEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share By Email Route",
         "tags": [
           "project grants"
         ]

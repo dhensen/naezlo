@@ -38,6 +38,10 @@ def _html_page(paragraphs: list[str], button: tuple[str, str], footer: str) -> s
     )
 
 
+def _shared_paragraph(shared: str | None) -> list[str]:
+    return [] if shared is None else [f"They shared {_one_line(shared)} with you."]
+
+
 def _sign_in_url(settings: Settings) -> str:
     return f"{settings.public_base_url.rstrip('/')}/login"
 
@@ -48,8 +52,12 @@ def invitation_mail(
     invited_by: User,
     email: str,
     role: InvitationRole,
+    shared: str | None = None,
 ) -> Mail:
-    """For an address without an account: they join when they sign in with that address."""
+    """For an address without an account: they join when they sign in with that address.
+
+    `shared` names what was shared with them along with the invitation (`the project "X"`).
+    """
     app_name = settings.app_name
     inviter = _one_line(invited_by.name)
     org_name = _one_line(organization.name)
@@ -57,6 +65,7 @@ def invitation_mail(
     paragraphs = [
         f"{inviter} ({invited_by.email}) invited you to join {org_name} on {app_name} "
         f"as {ROLE_PHRASES[role.value]}.",
+        *_shared_paragraph(shared),
         f"{app_name} is a task list that people and AI agents share.",
         f"To accept, sign in with the Google account of {email}. "
         f"You are a member of {org_name} from that moment.",
@@ -76,8 +85,12 @@ def added_mail(
     invited_by: User,
     user: User,
     role: MembershipRole,
+    shared: str | None = None,
 ) -> Mail:
-    """For someone who has an account already: they are a member, nothing to accept."""
+    """For someone who has an account already: they are a member, nothing to accept.
+
+    `shared` names what was shared with them along with it (`the project "X"`).
+    """
     app_name = settings.app_name
     inviter = _one_line(invited_by.name)
     org_name = _one_line(organization.name)
@@ -85,6 +98,7 @@ def added_mail(
     paragraphs = [
         f"{inviter} ({invited_by.email}) added you to {org_name} on {app_name} "
         f"as {ROLE_PHRASES[role.value]}.",
+        *_shared_paragraph(shared),
         "There is nothing to accept: you find it under your organizations.",
     ]
     footer = f"You get this email because you have an account on {app_name}."

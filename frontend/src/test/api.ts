@@ -200,6 +200,30 @@ export function agentGrant<Role extends Schemas['ListRole']>(id: string, agent: 
   }
 }
 
+/** Someone invited to Acme who has not signed in yet, as `GET /api/orgs/<id>/invitees` returns them. */
+export const ALAN_INVITED: Schemas['InviteeOut'] = {
+  id: '0190a000-0000-7000-8000-0000000000e1',
+  email: 'alan@example.com',
+}
+
+/** A pending grant for an invitation as the project and the list grants API return it. */
+export function invitationGrant<Role extends Schemas['ListRole']>(
+  id: string,
+  invitee: Schemas['InviteeOut'],
+  role: Role,
+) {
+  return {
+    id,
+    principal_kind: 'invitation' as const,
+    principal_id: invitee.id,
+    name: invitee.email,
+    email: invitee.email,
+    role,
+    created_at: '2026-11-01T10:00:00Z',
+    updated_at: '2026-11-01T10:00:00Z',
+  }
+}
+
 let auditEvents = 0
 
 /**

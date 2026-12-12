@@ -1,4 +1,5 @@
-"""Project grants: share a project with users and agents of its organization.
+"""Project grants: share a project with users and agents of its organization, and (pending
+until they sign in) with invitations (`services/pending_grants.py`).
 
 The callers check that the acting principal is admin on the project
 (`ProjectAdminContextDep`). The rules that depend on the target are applied here.
@@ -15,7 +16,9 @@ from naezlo.errors import AppError, ConflictError, NotFoundError
 from naezlo.models import (
     Agent,
     AuditAction,
+    Invitation,
     Membership,
+    PendingProjectGrant,
     PrincipalKind,
     Project,
     ProjectGrant,
@@ -25,25 +28,44 @@ from naezlo.models import (
 from naezlo.permissions import project_stays_administrable
 from naezlo.principals import Principal
 from naezlo.services.audit import record_event
+from naezlo.services.pending_grants import (
+    GranteeKind,
+    pending_project_grants,
+    revoke_pending_project_grant,
+)
 
 
 @dataclass(frozen=True)
 class GrantView:
-    """A grant with the display data of its principal."""
+    """A grant, or a pending grant of an invitation, with the display data of its grantee."""
 
-    grant: ProjectGrant
+    grant: ProjectGrant | PendingProjectGrant
+    kind: GranteeKind
+    # The user's, the agent's or the invitation's id.
     principal_id: uuid.UUID
+    # An invitation's name is its email address.
     name: str
-    # Users only; an agent has no email address.
+    # Users and invitations; an agent has no email address.
     email: str | None
 
 
 def _view(grant: ProjectGrant, user: User | None, agent: Agent | None) -> GrantView:
+    kind = GranteeKind(grant.principal_kind.value)
     if user is not None:
-        return GrantView(grant=grant, principal_id=user.id, name=user.name, email=user.email)
+        return GrantView(grant, kind, principal_id=user.id, name=user.name, email=user.email)
     # The check constraint on project_grants guarantees one of the two.
     assert agent is not None
-    return GrantView(grant=grant, principal_id=agent.id, name=agent.name, email=None)
+    return GrantView(grant, kind, principal_id=agent.id, name=agent.name, email=None)
+
+
+def pending_view(grant: PendingProjectGrant, invitation: Invitation) -> GrantView:
+    return GrantView(
+        grant,
+        GranteeKind.INVITATION,
+        principal_id=invitation.id,
+        name=invitation.email,
+        email=invitation.email,
+    )
 
 
 def grantee(kind: PrincipalKind, user: User | None, agent: Agent | None) -> dict[str, str]:
@@ -54,15 +76,18 @@ def grantee(kind: PrincipalKind, user: User | None, agent: Agent | None) -> dict
 
 
 async def list_project_grants(session: AsyncSession, project: Project) -> list[GrantView]:
-    """The grants on the project, oldest first."""
+    """The grants on the project, pending ones of invitations included, oldest first."""
     rows = await session.execute(
         select(ProjectGrant, User, Agent)
         .outerjoin(User, User.id == ProjectGrant.user_id)
         .outerjoin(Agent, Agent.id == ProjectGrant.agent_id)
         .where(ProjectGrant.project_id == project.id)
-        .order_by(ProjectGrant.id)
     )
-    return [_view(grant, user, agent) for grant, user, agent in rows]
+    views = [_view(grant, user, agent) for grant, user, agent in rows]
+    pending = await pending_project_grants(session, project)
+    views += [pending_view(grant, invitation) for grant, invitation in pending]
+    # Ids are UUIDv7: in the order they were made, across both tables.
+    return sorted(views, key=lambda view: view.grant.id)
 
 
 def _invalid_principal(kind: PrincipalKind) -> AppError:
@@ -186,8 +211,8 @@ async def set_project_grant(
 async def revoke_project_grant(
     session: AsyncSession, actor: Principal, project: Project, grant_id: uuid.UUID
 ) -> None:
-    """Delete a grant of this project, on behalf of `actor`. 404 for an unknown id or a grant
-    of another project."""
+    """Delete a grant (or a pending grant of an invitation) of this project, on behalf of
+    `actor`. 404 for an unknown id or a grant of another project."""
     row = (
         await session.execute(
             select(ProjectGrant, User, Agent)
@@ -197,6 +222,8 @@ async def revoke_project_grant(
         )
     ).one_or_none()
     if row is None:
+        if await revoke_pending_project_grant(session, actor, project, grant_id):
+            return
         raise NotFoundError("Grant not found")
     grant, user, agent = row
     if _is_user_admin_grant(grant):

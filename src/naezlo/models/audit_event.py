@@ -33,8 +33,11 @@ class AuditAction(enum.StrEnum):
     ITEM_UNASSIGNED = "item.unassigned"
     PROJECT_GRANT_SET = "project_grant.set"
     PROJECT_GRANT_REVOKED = "project_grant.revoked"
+    # A pending grant of an invitation became a grant when the invitee signed in.
+    PROJECT_GRANT_ACCEPTED = "project_grant.accepted"
     LIST_GRANT_SET = "list_grant.set"
     LIST_GRANT_REVOKED = "list_grant.revoked"
+    LIST_GRANT_ACCEPTED = "list_grant.accepted"
 
 
 class AuditEvent(UUIDPrimaryKeyMixin, Base):
