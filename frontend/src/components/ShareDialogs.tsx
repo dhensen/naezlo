@@ -29,7 +29,7 @@ const PROJECT_ROLES: readonly ProjectRole[] = ['viewer', 'editor', 'admin']
 const LIST_ROLES: readonly ListRole[] = ['viewer', 'editor', 'admin', 'none']
 
 const SELECT =
-  'select rounded-lg border border-ink-300 bg-white px-2 py-1.5 text-sm text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
+  'select rounded-lg border border-ink-300 bg-surface px-2 py-1.5 text-sm text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
 const ROW_BUTTON = 'rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900'
 const ROW_DANGER_BUTTON = 'rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-red-50 hover:text-red-700'
 const NOTE = 'rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-sm text-ink-700'
@@ -38,9 +38,9 @@ const SECTION_HEADING = 'text-sm font-semibold text-ink-900'
 
 const KIND_MARKERS: Record<GranteeKind, { label: string; className: string }> = {
   user: { label: 'Person', className: 'bg-ink-100 text-ink-700 ring-ink-200' },
-  agent: { label: 'Agent', className: 'bg-brand-50 text-brand-700 ring-brand-200' },
+  agent: { label: 'Agent', className: 'bg-agent-50 text-agent-800 ring-agent-200' },
   // Someone invited to the organization who has not signed in yet: the role waits for them.
-  invitation: { label: 'Invited', className: 'bg-white text-ink-600 ring-ink-300' },
+  invitation: { label: 'Invited', className: 'bg-surface text-ink-600 ring-ink-300' },
 }
 
 /** Says whether a grantee is a person, an AI agent or someone who is invited. */
@@ -408,7 +408,7 @@ function AddGrant<Role extends ListRole>({
                 id={listId}
                 role="listbox"
                 aria-label="People, invited people and agents"
-                className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-ink-200 bg-white py-1 shadow-float"
+                className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-ink-200 bg-surface py-1 shadow-float"
               >
                 {GROUPS.map((group) => {
                   const inGroup = ordered.filter((choice) => choice.kind === group.kind)

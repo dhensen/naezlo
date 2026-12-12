@@ -181,7 +181,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
             {canEdit && !bare && (
               <button
                 type="button"
-                className="min-h-9 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
+                className="min-h-9 rounded-lg border border-ink-300 bg-surface px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
                 onClick={() => setEditing(true)}
               >
                 Edit list
@@ -190,7 +190,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
             {canAdminister && !bare && (
               <button
                 type="button"
-                className="min-h-9 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
+                className="min-h-9 rounded-lg border border-ink-300 bg-surface px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
                 onClick={() => setSharing(true)}
               >
                 Share
@@ -227,7 +227,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
 }
 
 const TEXT_INPUT =
-  'rounded-lg border border-ink-300 bg-white px-3 py-2 text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
+  'rounded-lg border border-ink-300 bg-surface px-3 py-2 text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
 // At phone width a row button is at least 36px in both directions: big enough for a thumb.
 const ROW_BUTTON_SIZE = 'inline-flex min-h-9 min-w-9 items-center justify-center gap-1 sm:min-h-0 sm:min-w-0'
 const SMALL_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900 disabled:text-ink-300 disabled:hover:bg-transparent sm:size-8 sm:p-0 sm:text-ink-500`
@@ -284,7 +284,7 @@ function ListMenu({ list, onDisplayChosen }: { list: TodoList; onDisplayChosen: 
       {open && (
         <div
           id={menuId}
-          className="absolute right-0 z-10 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-ink-200 bg-white p-2 shadow-float"
+          className="absolute right-0 z-10 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-ink-200 bg-surface p-2 shadow-float"
         >
           <fieldset
             className="flex flex-col gap-0.5"
@@ -347,7 +347,7 @@ function DisplayOption({ option, checked, onChoose }: { option: DisplayInfo; che
 const SMALL_DANGER_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-red-300`
 // The bin of a row: quiet until the pointer is on it. At phone width it has the word, in red.
 const ROW_DELETE_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:text-ink-300 sm:size-8 sm:p-0 sm:text-ink-500 sm:hover:text-red-700`
-const ITEM_LIST = 'item-list divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card'
+const ITEM_LIST = 'item-list divide-y divide-ink-200 rounded-xl border border-ink-200 bg-surface shadow-card'
 
 /** Where "Move to top" and "Move to bottom" put an item. */
 type End = 'top' | 'bottom'
@@ -517,7 +517,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
           />
           <button
             type="submit"
-            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-card hover:bg-brand-700"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-fill shadow-card hover:bg-primary-hover"
           >
             Add
           </button>
@@ -738,7 +738,7 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
       style={moves?.sortable.style}
       aria-busy={waiting || undefined}
       className={`reveal-group flex flex-col gap-2 px-3 py-3 sm:px-4 ${
-        dragging ? 'relative z-10 rounded-lg bg-white shadow-float ring-1 ring-ink-200' : ''
+        dragging ? 'relative z-10 rounded-lg bg-surface shadow-float ring-1 ring-ink-200' : ''
       } ${linked ? 'animate-linked first:rounded-t-xl last:rounded-b-xl' : ''}`}
     >
       <div className="flex items-start gap-x-1">
@@ -861,7 +861,7 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
                   {item.notes !== null && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-1 right-1 size-2 rounded-full bg-brand-500 ring-2 ring-white"
+                      className="absolute top-1 right-1 size-2 rounded-full bg-brand-500 ring-2 ring-surface"
                     />
                   )}
                 </button>
@@ -1005,7 +1005,7 @@ function AssigneeControl({ item, assignment, mine, onChange }: AssigneeControlPr
             : current === null
               ? 'border-dashed border-ink-300 bg-transparent text-ink-500 hover:border-ink-400 hover:text-ink-700'
               : current.kind === 'agent'
-                ? 'border-brand-200 bg-brand-50 text-brand-800'
+                ? 'border-agent-200 bg-agent-50 text-agent-800'
                 : 'border-ink-200 bg-ink-50 text-ink-700'
         }`}
       >
@@ -1034,7 +1034,7 @@ function AssigneeControl({ item, assignment, mine, onChange }: AssigneeControlPr
 /** Says that an AI agent, not a person, added or completed the item. */
 function AgentMarker({ children }: { children: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700 ring-1 ring-brand-200 ring-inset">
+    <span className="inline-flex items-center gap-1 rounded-full bg-agent-50 px-1.5 py-0.5 text-xs font-medium text-agent-800 ring-1 ring-agent-200 ring-inset">
       <ModeIcon mode="ai_only" className="size-3" />
       {children}
     </span>
@@ -1168,7 +1168,7 @@ function EditableTitle({ item, className, onSave }: EditableTitleProps) {
         }
       }}
       data-title
-      className="w-full rounded-lg border border-ink-300 bg-white px-1 py-0.5 text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none"
+      className="w-full rounded-lg border border-ink-300 bg-surface px-1 py-0.5 text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none"
     />
   )
 }
@@ -1210,7 +1210,7 @@ function NotesEditor({ item, onSave, onClose }: NotesEditorProps) {
         <button
           type="submit"
           disabled={!changed}
-          className="min-h-9 rounded-lg bg-brand-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-brand-700 disabled:bg-ink-300 sm:min-h-0"
+          className="min-h-9 rounded-lg bg-primary px-2.5 py-1 text-sm font-medium text-on-fill hover:bg-primary-hover disabled:bg-ink-300 sm:min-h-0"
         >
           Save notes
         </button>

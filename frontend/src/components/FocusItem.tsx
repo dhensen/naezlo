@@ -27,7 +27,7 @@ export function FocusItem({ item, titleRef, waiting, onDone, onPickUp, onSkip }:
   return (
     <section
       aria-label="Now"
-      className="flex flex-col items-center gap-5 rounded-2xl border border-ink-200 bg-white px-5 py-10 text-center shadow-card sm:px-10 sm:py-14"
+      className="flex flex-col items-center gap-5 rounded-2xl border border-ink-200 bg-surface px-5 py-10 text-center shadow-card sm:px-10 sm:py-14"
     >
       <p className="rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-700">Now</p>
       <h2 ref={titleRef} tabIndex={-1} data-title className="max-w-prose outline-none text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
@@ -49,7 +49,7 @@ export function FocusItem({ item, titleRef, waiting, onDone, onPickUp, onSkip }:
             <button
               type="button"
               aria-label={`Done: ${item.title}`}
-              className={`${BIG_BUTTON} bg-mint-600 text-white shadow-card hover:bg-mint-700`}
+              className={`${BIG_BUTTON} bg-done text-on-fill shadow-card hover:bg-done-hover`}
               onClick={onDone}
             >
               <svg
@@ -71,7 +71,7 @@ export function FocusItem({ item, titleRef, waiting, onDone, onPickUp, onSkip }:
             <button
               type="button"
               aria-label={`Pick up ${item.title}`}
-              className={`${BIG_BUTTON} bg-brand-600 text-white shadow-card hover:bg-brand-700`}
+              className={`${BIG_BUTTON} bg-primary text-on-fill shadow-card hover:bg-primary-hover`}
               onClick={onPickUp}
             >
               Pick up

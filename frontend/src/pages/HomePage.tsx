@@ -27,7 +27,7 @@ export function HomePage() {
       <p className="text-ink-600">You are not a member of an organization yet.</p>
       <button
         type="button"
-        className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
+        className="rounded-lg bg-primary px-4 py-2 font-medium text-on-fill hover:bg-primary-hover"
         onClick={() => setCreating(true)}
       >
         New organization

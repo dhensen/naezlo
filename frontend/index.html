@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
+    <!--
+      The appearance of the last visit (src/appearance/appearance.ts keeps it in localStorage),
+      applied before the first paint so a dark page does not flash light. React takes over once
+      /api/me has answered. The two colours are THEME_COLORS.
+    -->
+    <script>
+      try {
+        var appearance = JSON.parse(localStorage.getItem('appearance') || '{}')
+        var dark =
+          appearance.theme === 'dark' ||
+          (appearance.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+        if (dark) document.querySelector('meta[name="theme-color"]').content = '#181b24'
+        if (/^[a-z]+$/.test(appearance.accent)) document.documentElement.dataset.accent = appearance.accent
+      } catch (error) {}
+    </script>
     <link rel="icon" type="image/png" href="/src/assets/favicon.png" />
     <!-- Installing on a phone: the manifest is written by vite.config.ts from src/manifest.ts -->
     <link rel="manifest" href="/manifest.webmanifest" />

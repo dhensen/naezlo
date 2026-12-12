@@ -11,13 +11,13 @@ import { useAgents } from '../sharing/hooks'
 import type { Agent } from '../sharing/hooks'
 
 const PRIMARY_BUTTON =
-  'rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60'
+  'rounded-lg bg-primary px-3 py-2 text-sm font-medium text-on-fill hover:bg-primary-hover disabled:opacity-60'
 const SECONDARY_BUTTON =
-  'rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50'
+  'rounded-lg border border-ink-300 bg-surface px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50'
 const SMALL_BUTTON =
   'rounded-lg border border-ink-300 px-2.5 py-1 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-60'
 const DANGER_BUTTON =
-  'rounded-lg border border-ink-300 bg-white px-2.5 py-1 text-sm font-medium text-red-700 hover:border-red-300 hover:bg-red-50 disabled:opacity-60'
+  'rounded-lg border border-ink-300 bg-surface px-2.5 py-1 text-sm font-medium text-red-700 hover:border-red-300 hover:bg-red-50 disabled:opacity-60'
 
 function counted(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
@@ -109,7 +109,7 @@ function Agents({ organization }: { organization: Organization }) {
         </p>
       )}
       {agents.data && agents.data.length > 0 && (
-        <ul aria-label="Agents" className="flex flex-col divide-y divide-ink-100 rounded-xl border border-ink-200 bg-white shadow-card">
+        <ul aria-label="Agents" className="flex flex-col divide-y divide-ink-100 rounded-xl border border-ink-200 bg-surface shadow-card">
           {agents.data.map((agent) => (
             <li key={agent.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4">
               <Avatar name={agent.name} kind="agent" className="size-9 self-start rounded-lg" />

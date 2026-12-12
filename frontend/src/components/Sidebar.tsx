@@ -168,7 +168,7 @@ export function Sidebar({ organization, open, onNavigate }: SidebarProps) {
         id="sidebar"
         className={`${
           open ? 'fixed top-14 bottom-0 left-0 z-20 flex shadow-float' : 'hidden'
-        } w-72 max-w-[85vw] shrink-0 flex-col border-r border-ink-200 bg-white md:sticky md:top-14 md:z-auto md:flex md:h-[calc(100dvh-3.5rem)] md:w-64 md:self-start md:shadow-none`}
+        } w-72 max-w-[85vw] shrink-0 flex-col border-r border-ink-200 bg-surface md:sticky md:top-14 md:z-auto md:flex md:h-[calc(100dvh-3.5rem)] md:w-64 md:self-start md:shadow-none`}
       >
         {/* Only the tree of projects and lists scrolls; its heading and the organization's
             links below it stay in sight. */}

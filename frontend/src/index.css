@@ -1,15 +1,47 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/instrument-sans/wght.css';
 @import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import './appearance.css';
+
+/* `dark:` for the rare rule that tokens cannot express; `.dark` is set on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * The look of Naezlo, taken from its logo: the blue of the N (`brand`, what is pressed and
- * what belongs to an agent), the green of its tick (`mint`, what is done and what is yours)
- * and the black of the word (`ink`, text and lines). The marketing site carries the same
- * values in its own stylesheet; change them in both places.
+ * selected; `agent`, what belongs to an agent), the green of its tick (`mint`, what is done
+ * and what is yours) and the black of the word (`ink`, text and lines). The marketing site
+ * carries the same values in its own stylesheet; change them in both places.
+ *
+ * These are the light values with the blue accent. `appearance.css` gives the same tokens
+ * their values in dark mode (`.dark`) and for the other accents (`data-accent`), so code
+ * only ever names a token: `bg-surface`, never `bg-white`; `text-on-fill`, never `text-white`.
  */
 @theme {
   --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* The page behind everything, and the sheet of a card, a dialog, a menu or a field. */
+  --color-canvas: #f6f7fb;
+  --color-surface: #ffffff;
+  /* Text and icons on a filled colour: `primary`, `danger`, `done`, an avatar. */
+  --color-on-fill: #ffffff;
+  /* The filled button of the accent colour (white text keeps 4.5:1 in every accent). */
+  --color-primary: #1f1bb5;
+  --color-primary-hover: #18158f;
+  /* A button that deletes, and the big "Done" of the focus display. */
+  --color-danger: #c10007;
+  --color-danger-hover: #e7000b;
+  --color-done: #0a9070;
+  --color-done-hover: #08735a;
+  /* The fill of an agent's square avatar (the logo's blue in every accent) and a person's circle. */
+  --color-agent: #1f1bb5;
+  --color-person: #232838;
+  /* A block of code or a command to copy: dark in both modes. */
+  --color-code: #15171f;
+  --color-on-code: #eef0f6;
+  /* Behind a dialog. */
+  --color-backdrop: rgb(21 23 31 / 0.45);
+  /* The warm paper of the dyslexia-friendly display. */
+  --color-easy-read: #fdf8ec;
 
   --color-ink-50: #f6f7fb;
   --color-ink-100: #eef0f6;
@@ -33,6 +65,18 @@
   --color-brand-800: #131170;
   --color-brand-900: #0e0d52;
 
+  /* Agents keep the logo's blue in every accent: the same values as the blue `brand`. */
+  --color-agent-50: #f1f1fe;
+  --color-agent-100: #e4e4fd;
+  --color-agent-200: #cdcdfb;
+  --color-agent-300: #a9a8f6;
+  --color-agent-400: #7d7aee;
+  --color-agent-500: #4a46e0;
+  --color-agent-600: #1f1bb5;
+  --color-agent-700: #18158f;
+  --color-agent-800: #131170;
+  --color-agent-900: #0e0d52;
+
   --color-mint-50: #e9f9f3;
   --color-mint-100: #cff2e4;
   --color-mint-200: #a2e5cb;
@@ -45,9 +89,9 @@
   --color-mint-900: #0a4a3c;
 
   /* A sheet of paper on the page: every list and card. */
-  --shadow-card: 0 1px 2px rgb(21 23 31 / 0.04), 0 1px 1px rgb(21 23 31 / 0.03);
+  --shadow-card: var(--shadow-card-value);
   /* Something that floats above the page: a menu, a dialog. */
-  --shadow-float: 0 12px 32px -8px rgb(21 23 31 / 0.18), 0 2px 6px rgb(21 23 31 / 0.06);
+  --shadow-float: var(--shadow-float-value);
 
   /* An item opened from a link (`?item=<id>`): its row lights up once, then fades. */
   --animate-linked: linked 2.5s ease-out;
@@ -76,7 +120,7 @@
 
 @layer base {
   body {
-    background: var(--color-ink-50);
+    background: var(--color-canvas);
     color: var(--color-ink-900);
     -webkit-font-smoothing: antialiased;
   }
@@ -121,7 +165,7 @@
     flex-shrink: 0;
     border: 1.5px solid var(--color-ink-300);
     border-radius: 0.375rem;
-    background: white;
+    background: var(--color-surface);
     transition:
       background-color 0.12s,
       border-color 0.12s;
@@ -133,7 +177,7 @@
     content: '';
     width: 62%;
     aspect-ratio: 1;
-    background: white;
+    background: var(--color-on-fill);
     clip-path: polygon(8% 52%, 22% 38%, 40% 56%, 78% 16%, 93% 30%, 40% 86%);
     transform: scale(0);
     transition: transform 0.12s;
@@ -169,6 +213,9 @@
     background-size: 0.9rem;
     padding-right: 1.6rem !important;
   }
+  .dark .select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a91a6' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  }
 }
 
 /*
@@ -185,7 +232,7 @@
 }
 
 .easy-read .item-list {
-  background: #fdf8ec;
+  background: var(--color-easy-read);
 }
 
 .easy-read .item-list > li {

@@ -5,7 +5,7 @@ import type { ListMode } from '../lists/modes'
 
 const STYLES: Record<ListMode, string> = {
   human_only: 'bg-ink-100 text-ink-700 ring-ink-200',
-  ai_only: 'bg-brand-50 text-brand-700 ring-brand-200',
+  ai_only: 'bg-agent-50 text-agent-800 ring-agent-200',
   mixed: 'bg-mint-50 text-mint-800 ring-mint-200',
 }
 
@@ -78,7 +78,7 @@ export function ModeBadge({ mode }: { mode: ListMode }) {
       <span
         role="tooltip"
         id={tooltipId}
-        className="pointer-events-none invisible absolute top-full right-0 z-10 mt-1 w-56 rounded-lg bg-ink-900 px-2.5 py-1.5 text-xs font-normal text-white opacity-0 shadow-float transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+        className="pointer-events-none invisible absolute top-full right-0 z-10 mt-1 w-56 rounded-lg bg-ink-900 px-2.5 py-1.5 text-xs font-normal text-ink-50 opacity-0 shadow-float transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
       >
         {info.explanation}
       </span>

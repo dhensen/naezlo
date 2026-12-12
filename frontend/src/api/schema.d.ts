@@ -511,6 +511,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Appearance
+         * @description Change the caller's theme and accent. Only they see it: no audit event, nothing live.
+         */
+        patch: operations["change_appearance_api_me_appearance_patch"];
+        trace?: never;
+    };
     "/api/oauth/requests/{request_id}": {
         parameters: {
             query?: never;
@@ -1000,6 +1020,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Accent
+         * @description The colour of what is pressed and selected. Blue is the logo's.
+         * @enum {string}
+         */
+        Accent: "blue" | "violet" | "teal" | "green" | "orange" | "rose";
+        /**
          * ActionGroup
          * @description The actions as a reader sorts them: what happened to items, to the lists (and the
          *     project they are in), or to who has access.
@@ -1065,6 +1091,22 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * AppearanceIn
+         * @description What to change; a left-out field stays as it is.
+         */
+        AppearanceIn: {
+            accent?: components["schemas"]["Accent"] | null;
+            theme?: components["schemas"]["Theme"] | null;
+        };
+        /**
+         * AppearanceOut
+         * @description The user's own theme and accent colour, the same on every device they sign in on.
+         */
+        AppearanceOut: {
+            accent: components["schemas"]["Accent"];
+            theme: components["schemas"]["Theme"];
         };
         /** ApproveIn */
         ApproveIn: {
@@ -1682,6 +1724,7 @@ export interface components {
         };
         /** MeOut */
         MeOut: {
+            appearance: components["schemas"]["AppearanceOut"];
             /** Organizations */
             organizations: components["schemas"]["MyOrganizationOut"][];
             user: components["schemas"]["UserOut"];
@@ -1852,6 +1895,12 @@ export interface components {
              */
             status: "granted" | "added" | "invited";
         };
+        /**
+         * Theme
+         * @description Light or dark, or whatever the device is set to (`system`).
+         * @enum {string}
+         */
+        Theme: "system" | "light" | "dark";
         /** UserOut */
         UserOut: {
             /** Avatar Url */
@@ -2893,6 +2942,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    change_appearance_api_me_appearance_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

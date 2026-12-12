@@ -23,9 +23,10 @@ from naezlo.models.pending_grant import PendingListGrant, PendingProjectGrant
 from naezlo.models.project import Project
 from naezlo.models.project_grant import PrincipalKind, ProjectGrant, ProjectRole
 from naezlo.models.todo_list import ListMode, NewItemsAt, TodoList
-from naezlo.models.user import User, normalize_email
+from naezlo.models.user import Accent, Theme, User, normalize_email
 
 __all__ = [
+    "Accent",
     "Agent",
     "AuditAction",
     "AuditEvent",
@@ -54,6 +55,7 @@ __all__ = [
     "Project",
     "ProjectGrant",
     "ProjectRole",
+    "Theme",
     "TodoList",
     "User",
     "normalize_email",

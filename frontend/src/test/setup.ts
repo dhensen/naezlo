@@ -9,4 +9,7 @@ Element.prototype.scrollIntoView ??= () => undefined
 afterEach(() => {
   cleanup()
   window.localStorage.clear()
+  // The appearance is put on <html>, which outlives a test.
+  document.documentElement.classList.remove('dark')
+  delete document.documentElement.dataset.accent
 })

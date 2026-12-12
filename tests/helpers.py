@@ -23,7 +23,8 @@ async def sign_in(
 ) -> dict[str, Any]:
     """Sign `client` in through dev-login (creating the user on first use).
 
-    Returns the same body as GET /api/me: `{"user": {...}, "organizations": [...]}`.
+    Returns the same body as GET /api/me:
+    `{"user": {...}, "organizations": [...], "appearance": {...}}`.
     """
     response = await client.post("/api/auth/dev-login", json={"email": email, "name": name})
     assert response.status_code == 200, response.text
