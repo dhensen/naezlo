@@ -1,6 +1,7 @@
 """The MCP read tools: list_projects, list_lists and get_list."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -9,7 +10,7 @@ from httpx import AsyncClient
 from mcp import Client
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.models import ListRole
+from naezlo.models import Item, ListRole
 from tests.helpers import sign_in
 from tests.test_mcp import agent_token, grant_agent, make_list, mcp_client
 
@@ -185,6 +186,7 @@ async def test_list_lists_gives_the_lists_with_role_and_item_counts(
             "description": None,
             "mode": "mixed",
             "assignment_required": False,
+            "new_items_at": "bottom",
             "project": {"id": project_one, "name": "First project"},
             "role": "editor",
             "open_item_count": 2,
@@ -196,6 +198,7 @@ async def test_list_lists_gives_the_lists_with_role_and_item_counts(
             "description": None,
             "mode": "ai_only",
             "assignment_required": False,
+            "new_items_at": "bottom",
             "project": {"id": project_one, "name": "First project"},
             "role": "viewer",
             "open_item_count": 0,
@@ -207,6 +210,7 @@ async def test_list_lists_gives_the_lists_with_role_and_item_counts(
             "description": None,
             "mode": "mixed",
             "assignment_required": False,
+            "new_items_at": "bottom",
             "project": {"id": await project_of(client, third), "name": "Third project"},
             "role": "admin",
             "open_item_count": 0,
@@ -310,6 +314,7 @@ async def test_get_list_gives_the_list_and_its_items_in_position_order(
         "description": None,
         "mode": "mixed",
         "assignment_required": False,
+        "new_items_at": "bottom",
         "project": {"id": await project_of(client, list_id), "name": "Groceries project"},
         "role": "viewer",
         "open_item_count": 2,
@@ -393,3 +398,29 @@ async def test_a_malformed_or_missing_list_id_is_a_tool_error(
 
     assert "list_id" in malformed
     assert "list_id" in missing
+
+
+async def test_get_list_gives_the_done_items_after_the_open_ones_newest_first(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    authorized, token = await agent_token(client)
+    list_id = await make_list(client, authorized.org_id, "Chores", "mixed")
+    await grant_agent(db_session, list_id, authorized.agent["id"], ListRole.VIEWER)
+    early = await add_item(client, list_id, "Early", done=True)
+    dishes = await add_item(client, list_id, "Dishes")
+    late = await add_item(client, list_id, "Late", done=True)
+    middle = await add_item(client, list_id, "Middle", done=True)
+    bins = await add_item(client, list_id, "Bins")
+    # One test is one transaction, so the database clock gave them all the same time.
+    base = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    for item_id, hours in ((early, 0), (late, 5), (middle, 2)):
+        item = await db_session.get_one(Item, uuid.UUID(item_id))
+        item.completed_at = base + timedelta(hours=hours)
+    await db_session.flush()
+
+    async with mcp_client(app, token) as mcp:
+        everything = await call(mcp, "get_list", list_id=list_id, include_done=True)
+        open_only = await call(mcp, "get_list", list_id=list_id)
+
+    assert [item["id"] for item in everything["items"]] == [dishes, bins, late, middle, early]
+    assert [item["id"] for item in open_only["items"]] == [dishes, bins]

@@ -25,7 +25,7 @@ from naezlo.api.deps import (
 )
 from naezlo.db import SessionDep
 from naezlo.errors import NotFoundError
-from naezlo.models import ListDisplay, ListMode, Project, ProjectRole, TodoList
+from naezlo.models import ListDisplay, ListMode, NewItemsAt, Project, ProjectRole, TodoList
 from naezlo.permissions import ListAccess, ListAction, list_access, list_accesses
 from naezlo.principals import Principal
 from naezlo.services.items import count_items
@@ -47,6 +47,8 @@ class ListIn(BaseModel):
     mode: ListMode | None = None
     # Only the assignee of an item can complete it.
     assignment_required: bool = False
+    # Where a new item goes: after the last one or before the first one.
+    new_items_at: NewItemsAt = NewItemsAt.BOTTOM
 
 
 class ListPatch(BaseModel):
@@ -56,8 +58,9 @@ class ListPatch(BaseModel):
     description: ListDescription | None = None
     mode: ListMode | None = None
     assignment_required: bool | None = None
+    new_items_at: NewItemsAt | None = None
 
-    @field_validator("name", "mode", "assignment_required")
+    @field_validator("name", "mode", "assignment_required", "new_items_at")
     @classmethod
     def _is_not_null(cls, value: object) -> object:
         # Runs only when the field is sent: leaving it out is fine, null is not a value.
@@ -78,6 +81,8 @@ class ListOut(BaseModel):
     mode: ListMode
     # Only the assignee of an item can complete it.
     assignment_required: bool
+    # Where a new item goes, also one an agent adds: after the last one or before the first.
+    new_items_at: NewItemsAt
     # How the list's page shows the items to the caller (their own choice, see ListDisplayIn):
     # as usual, for easy reading, or one at a time.
     display: ListDisplay
@@ -119,6 +124,7 @@ def _list_out(
         description=todo_list.description,
         mode=todo_list.mode,
         assignment_required=todo_list.assignment_required,
+        new_items_at=todo_list.new_items_at,
         display=display,
         position=todo_list.position,
         open_item_count=open_item_count,
@@ -166,6 +172,7 @@ async def create_list_route(
         body.description,
         body.mode,
         body.assignment_required,
+        body.new_items_at,
     )
     access = await list_access(session, ctx.principal, todo_list, ctx.project)
     if access is None:
@@ -198,6 +205,7 @@ async def update_list_route(
         set_description="description" in body.model_fields_set,
         mode=body.mode,
         assignment_required=body.assignment_required,
+        new_items_at=body.new_items_at,
     )
     # A new mode changes what the caller may do from here on.
     access = replace(ctx.access, mode=todo_list.mode)

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap } from '../api/client'
 import type { Schemas } from '../api/client'
+import type { NewItemsAt } from '../lists/newItems'
 import { projectsKey } from '../orgs/hooks'
 import { projectListsKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
@@ -39,6 +40,14 @@ export function useItems(listId: string) {
   })
 }
 
+/** The done items of a list, the last completed first (and in list order when at the same time). */
+export function doneItemsNewestFirst(items: Item[]): Item[] {
+  const time = (item: Item) => (item.completed_at === null ? 0 : Date.parse(item.completed_at))
+  return items
+    .filter((item) => item.status === 'done')
+    .sort((one, other) => time(other) - time(one) || one.position - other.position)
+}
+
 const UNSAVED_PREFIX = 'unsaved-'
 
 /** An item that is shown already but that the server has not stored yet: it has no real id. */
@@ -48,7 +57,8 @@ export function isUnsaved(item: Item): boolean {
 
 /** One change to the items of a list. */
 export type ItemChange =
-  | { kind: 'add'; listId: string; title: string; unsavedId: string }
+  /** `at` is where the list puts new items (`new_items_at`), so it shows where it will be. */
+  | { kind: 'add'; listId: string; title: string; unsavedId: string; at: NewItemsAt }
   | { kind: 'update'; item: Item; patch: Schemas['ItemPatch'] }
   /** Put the item before another item of the list, or at the end (null). */
   | { kind: 'move'; item: Item; beforeItemId: string | null }
@@ -56,9 +66,9 @@ export type ItemChange =
   /** Give the item to someone, or to nobody (null). */
   | { kind: 'assign'; item: Item; assignee: Assignee | null }
 
-/** An "add" change: a new item with this title at the end of the list. */
-export function addItem(listId: string, title: string): ItemChange {
-  return { kind: 'add', listId, title, unsavedId: `${UNSAVED_PREFIX}${crypto.randomUUID()}` }
+/** An "add" change: a new item with this title at the end of the list, or at the top. */
+export function addItem(listId: string, title: string, at: NewItemsAt = 'bottom'): ItemChange {
+  return { kind: 'add', listId, title, unsavedId: `${UNSAVED_PREFIX}${crypto.randomUUID()}`, at }
 }
 
 /** Positions are 1 to n, as the server keeps them. */
@@ -91,13 +101,14 @@ function patched(item: Item, patch: Schemas['ItemPatch'], userId: string): Item 
 export function applyItemChange(items: Item[], change: ItemChange, userId: string, saved?: Item): Item[] {
   switch (change.kind) {
     case 'add': {
+      const top = change.at === 'top'
       const added: Item = saved ?? {
         id: change.unsavedId,
         list_id: change.listId,
         title: change.title.trim(),
         notes: null,
         status: 'open',
-        position: items.length + 1,
+        position: top ? 1 : items.length + 1,
         created_by: { kind: 'user', id: userId },
         completed_by: null,
         completed_at: null,
@@ -106,9 +117,12 @@ export function applyItemChange(items: Item[], change: ItemChange, userId: strin
         updated_at: new Date().toISOString(),
       }
       const known = items.some((item) => item.id === change.unsavedId || item.id === added.id)
-      return known
-        ? items.map((item) => (item.id === change.unsavedId || item.id === added.id ? added : item))
-        : [...items, added]
+      if (known) {
+        const replaced = items.map((item) => (item.id === change.unsavedId || item.id === added.id ? added : item))
+        // At the top the server's position of an earlier addition is behind the screen's.
+        return top ? renumbered(replaced) : replaced
+      }
+      return top ? renumbered([added, ...items]) : [...items, added]
     }
     case 'update':
       return items.map((item) => (item.id === change.item.id ? (saved ?? patched(item, change.patch, userId)) : item))

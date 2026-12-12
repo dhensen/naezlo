@@ -13,7 +13,15 @@ import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { useDismiss } from '../components/useDismiss'
-import { addItem, isUnsaved, sameAssignee, useAssignees, useChangeItems, useItems } from '../items/hooks'
+import {
+  addItem,
+  doneItemsNewestFirst,
+  isUnsaved,
+  sameAssignee,
+  useAssignees,
+  useChangeItems,
+  useItems,
+} from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
 import { DISPLAYS } from '../lists/displays'
 import type { DisplayInfo, ListDisplay } from '../lists/displays'
@@ -362,7 +370,8 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
   const doneListId = useId()
 
   const open = items.filter((item) => item.status === 'open')
-  const done = items.filter((item) => item.status === 'done')
+  // The last one done on top: what was just ticked off is easy to find again.
+  const done = doneItemsNewestFirst(items)
 
   // "Not now" puts an item behind the others for this visit only; the list's order stays.
   const notSkipped = open.filter((item) => !skipped.includes(item.id))
@@ -401,7 +410,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
   function add(event: FormEvent) {
     event.preventDefault()
     if (title.trim() !== '') {
-      apply(addItem(list.id, title))
+      apply(addItem(list.id, title, list.new_items_at))
       setTitle('')
     }
     // Also after a click on "Add": ready for the next one.

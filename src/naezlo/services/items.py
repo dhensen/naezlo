@@ -22,6 +22,7 @@ from naezlo.models import (
     AuditAction,
     Item,
     ItemStatus,
+    NewItemsAt,
     PrincipalKind,
     Project,
     TodoList,
@@ -237,13 +238,21 @@ async def unassign_item(session: AsyncSession, principal: Principal, item: Item)
 
 
 async def list_items(
-    session: AsyncSession, todo_list: TodoList, *, include_done: bool = True
+    session: AsyncSession,
+    todo_list: TodoList,
+    *,
+    include_done: bool = True,
+    done_newest_first: bool = False,
 ) -> list[Item]:
     """The items of the list in their order (position, then age); only the open ones
-    without `include_done`."""
+    without `include_done`. With `done_newest_first` the open items come first, in that order,
+    and then the done ones, the last completed first."""
     query = select(Item).where(Item.list_id == todo_list.id)
     if not include_done:
         query = query.where(Item.status == ItemStatus.OPEN)
+    if done_newest_first:
+        # Open items have no completed_at, so the second key only orders the done ones.
+        query = query.order_by(Item.status == ItemStatus.DONE, Item.completed_at.desc())
     items = await session.scalars(query.order_by(Item.position, Item.id))
     return list(items)
 
@@ -287,16 +296,24 @@ async def create_item(
     title: str,
     notes: str | None = None,
 ) -> Item:
-    """Add an open item at the end of the list, created by `principal`."""
+    """Add an open item to the list, created by `principal`: at the end, or at the top (the
+    others move down one) when the list has `new_items_at` top."""
     # Two items created at the same moment must not get the same position.
     await _lock_list(session, todo_list.id)
-    last = await session.scalar(select(func.max(Item.position)).where(Item.list_id == todo_list.id))
+    if todo_list.new_items_at is NewItemsAt.TOP:
+        await _shift_positions(session, todo_list.id, 1, None, 1)
+        position = 1
+    else:
+        last = await session.scalar(
+            select(func.max(Item.position)).where(Item.list_id == todo_list.id)
+        )
+        position = 1 if last is None else last + 1
     item = Item(
         list_id=todo_list.id,
         title=title.strip(),
         notes=_clean_notes(notes),
         status=ItemStatus.OPEN,
-        position=1 if last is None else last + 1,
+        position=position,
         created_by_kind=principal.kind,
         created_by_id=principal.id,
     )

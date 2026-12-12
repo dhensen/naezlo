@@ -15,6 +15,7 @@ from naezlo.models import (
     Item,
     ItemStatus,
     ListMode,
+    NewItemsAt,
     Organization,
     PrincipalKind,
     Project,
@@ -91,6 +92,10 @@ class ListInfo(BaseModel):
         "claim_item before you start working on an item, and leave items alone that are "
         "assigned to someone else"
     )
+    new_items_at: NewItemsAt = Field(
+        description="Where add_item puts a new item: bottom (after the last one) or top "
+        "(before the first one)"
+    )
     project: ProjectRef
     role: ProjectRole = Field(
         description="Your role on the list: a viewer reads, an editor also changes items, "
@@ -129,7 +134,8 @@ class ItemInfo(BaseModel):
 
 class ListWithItems(ListInfo):
     items: list[ItemInfo] = Field(
-        description="In position order. Without include_done only the open items; "
+        description="The open items in position order, then (with include_done) the done "
+        "items, the last completed first. Without include_done only the open items; "
         "done_item_count says how many were left out"
     )
 
@@ -156,6 +162,7 @@ def _list_info(
         description=todo_list.description,
         mode=todo_list.mode,
         assignment_required=todo_list.assignment_required,
+        new_items_at=todo_list.new_items_at,
         project=ProjectRef(id=project.id, name=project.name),
         role=access.role,
         open_item_count=counts.open,
@@ -306,12 +313,15 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             bool, Field(description="Also return the items that are done, not only the open ones")
         ] = False,
     ) -> ListWithItems:
-        """One todo list with its items in position order (the order to work through them).
-        By default only the open items; set include_done to also get the completed ones."""
+        """One todo list with its open items in position order (the order to work through
+        them). By default only the open items; set include_done to also get the completed
+        ones, after the open ones and the last completed first."""
         async with agent_context() as ctx:
             todo_list, project, access = await _accessible_list(ctx, list_id, ListAction.READ)
             counts = await count_items(ctx.session, [todo_list.id])
-            items = await list_items(ctx.session, todo_list, include_done=include_done)
+            items = await list_items(
+                ctx.session, todo_list, include_done=include_done, done_newest_first=True
+            )
             info = _list_info(todo_list, project, access, counts[todo_list.id])
             assignees = await item_assignees(ctx.session, todo_list, project, items)
             return ListWithItems(
@@ -327,8 +337,9 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             ItemNotes | None, Field(description="Optional details, up to 10000 characters")
         ] = None,
     ) -> ChangedItem:
-        """Add an open item at the end of a list. Needs the editor role on the list (see
-        role in list_lists). Use move_item to put it somewhere else in the list."""
+        """Add an open item to a list, at the top or the end as the list is set (new_items_at
+        in list_lists). Needs the editor role on the list (see role in list_lists). Use
+        move_item to put it somewhere else in the list."""
         async with agent_context() as ctx:
             todo_list, _, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
             item = await create_item(ctx.session, ctx.principal, todo_list, title, notes)

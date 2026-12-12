@@ -167,11 +167,13 @@ export function Sidebar({ organization, open, onNavigate }: SidebarProps) {
       <aside
         id="sidebar"
         className={`${
-          open ? 'fixed top-14 bottom-0 left-0 z-20 flex overflow-y-auto overscroll-contain shadow-float' : 'hidden'
-        } w-72 max-w-[85vw] shrink-0 flex-col border-r border-ink-200 bg-white md:static md:z-auto md:flex md:w-64 md:overflow-visible md:shadow-none`}
+          open ? 'fixed top-14 bottom-0 left-0 z-20 flex shadow-float' : 'hidden'
+        } w-72 max-w-[85vw] shrink-0 flex-col border-r border-ink-200 bg-white md:sticky md:top-14 md:z-auto md:flex md:h-[calc(100dvh-3.5rem)] md:w-64 md:self-start md:shadow-none`}
       >
-        <nav aria-label="Projects" className="flex flex-col gap-0.5 p-3">
-          <div className="reveal-group flex items-center gap-0.5 rounded-lg py-0.5 pr-1 pl-2.5 hover:bg-ink-100">
+        {/* Only the tree of projects and lists scrolls; its heading and the organization's
+            links below it stay in sight. */}
+        <nav aria-label="Projects" className="flex min-h-0 flex-1 flex-col gap-0.5 pt-3">
+          <div className="reveal-group mx-3 flex shrink-0 items-center gap-0.5 rounded-lg py-0.5 pr-1 pl-2.5 hover:bg-ink-100">
             <h2 className="min-w-0 flex-1 truncate py-1 text-sm font-semibold text-ink-900">Projects</h2>
             {/* Every member of the organization may create a project. With none yet, the
                 button is always shown: it is the next thing to do. */}
@@ -218,7 +220,11 @@ export function Sidebar({ organization, open, onNavigate }: SidebarProps) {
               </svg>
             </button>
           </div>
-          <div id={projectListId} hidden={folded} className="contents">
+          <div
+            id={projectListId}
+            hidden={folded}
+            className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 pb-3"
+          >
             {projects.isPending && (
               <p role="status" className="px-2 py-1 text-sm text-ink-500">
                 Loading…
@@ -244,7 +250,7 @@ export function Sidebar({ organization, open, onNavigate }: SidebarProps) {
             )}
           </div>
         </nav>
-        <nav aria-label="Organization" className="mt-auto flex flex-col gap-0.5 border-t border-ink-200 p-3">
+        <nav aria-label="Organization" className="mt-auto flex shrink-0 flex-col gap-0.5 border-t border-ink-200 p-3">
           {[
             { to: '/agents', label: 'Agents', icon: AGENTS_ICON },
             { to: '/settings', label: 'Settings', icon: SETTINGS_ICON },

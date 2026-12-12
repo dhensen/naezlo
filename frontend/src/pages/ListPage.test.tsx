@@ -134,6 +134,7 @@ test('the checkbox completes an item and reopens it', async () => {
       ...MILK,
       status: body.status,
       completed_by: body.status === 'done' ? { kind: 'user', id: ADA_IN_ORGS.user.id } : null,
+      completed_at: body.status === 'done' ? '2026-11-03T10:00:00Z' : null,
     }),
   )
   mockApi({ ...routes(), [`PATCH /api/items/${MILK.id}`]: patch.route })
