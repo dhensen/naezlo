@@ -28,7 +28,6 @@ async function sharedList(page: Page) {
   return {
     breadId,
     milkId,
-    projectUrl: `/o/${organization.slug}/p/${projectId}`,
     listUrl: `/o/${organization.slug}/l/${listId}`,
   }
 }
@@ -46,7 +45,7 @@ test('items are picked up and given to an agent; where assignment is required on
   page,
 }) => {
   const user = await signIn(page)
-  const { breadId, projectUrl, listUrl } = await sharedList(page)
+  const { breadId, listUrl } = await sharedList(page)
 
   // Without the setting an item is assigned freely and anyone can tick it off.
   await page.goto(listUrl)
@@ -58,9 +57,8 @@ test('items are picked up and given to an agent; where assignment is required on
   await saved(page, 'PUT', () => bread.selectOption({ label: 'Robo (agent)' }))
   await expect(bread.locator('option:checked')).toHaveText('Robo (agent)')
 
-  // Switch the setting on in the list's dialog on the project page.
-  await page.goto(projectUrl)
-  await page.getByRole('button', { name: 'Edit Groceries' }).click()
+  // Switch the setting on from the list's own page.
+  await page.getByRole('button', { name: 'Edit list' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit list' })
   await dialog.getByRole('checkbox', { name: 'Assignment required' }).check()
   await saved(page, 'PATCH', () => dialog.getByRole('button', { name: 'Save' }).click())

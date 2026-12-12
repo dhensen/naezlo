@@ -8,6 +8,7 @@ import { ActivityLog } from '../components/ActivityLog'
 import { Avatar } from '../components/Avatar'
 import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { EditListDialog } from '../components/ListDialogs'
 import { FocusItem } from '../components/FocusItem'
 import { ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
@@ -59,6 +60,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const items = useItems(listId)
   const projects = useProjects(organization.id)
   const [sharing, setSharing] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   // In the focus display: whether the user asked for the whole list (and the page around it).
   // A link to an item (`?item=<id>`) shows the whole list, with that item's details open.
@@ -99,6 +101,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const canChange = listAllows(current, 'change_items')
   // The audit log is for the list's admins; everyone else has no tabs at all.
   const canAdminister = listAllows(current, 'administer')
+  const canEdit = listAllows(current, 'edit_list')
   const tab = canAdminister && !bare && searchParams.get('tab') === 'activity' ? 'activity' : 'items'
   const itemsView = (
     <>
@@ -172,6 +175,15 @@ function ListView({ organization, listId }: { organization: Organization; listId
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
+            {canEdit && !bare && (
+              <button
+                type="button"
+                className="min-h-9 rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink-800 shadow-card hover:bg-ink-50 sm:min-h-0"
+                onClick={() => setEditing(true)}
+              >
+                Edit list
+              </button>
+            )}
             {canAdminister && !bare && (
               <button
                 type="button"
@@ -206,6 +218,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
         itemsView
       )}
       {sharing && <ShareListDialog list={current} onClose={() => setSharing(false)} />}
+      {editing && <EditListDialog list={current} onClose={() => setEditing(false)} />}
     </main>
   )
 }

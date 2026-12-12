@@ -758,3 +758,26 @@ test('the sidebar counts again after an item is done', async () => {
     expect(within(sidebar).getByRole('link', { name: 'Website' })).toHaveAccessibleDescription('2 open items'),
   )
 })
+
+test('the list settings are changed from the list page', async () => {
+  const patch = recorded((body: { assignment_required: boolean }) => json({ ...BACKLOG, ...body }))
+  mockApi({ ...routes(), [`PATCH /api/lists/${BACKLOG.id}`]: patch.route })
+  renderApp(PAGE)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit list' }))
+  const dialog = screen.getByRole('dialog', { name: 'Edit list' })
+  await userEvent.click(within(dialog).getByRole('checkbox', { name: /Assignment required/ }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(patch.bodies).toEqual([{ assignment_required: true }])
+  expect(screen.getByText('Assignment required')).toBeInTheDocument()
+})
+
+test('a viewer gets no "Edit list" button', async () => {
+  mockApi(routes({ ...BACKLOG, role: 'viewer', actions: ['read'] }))
+  renderApp(PAGE)
+
+  await openItems()
+  expect(screen.queryByRole('button', { name: 'Edit list' })).not.toBeInTheDocument()
+})

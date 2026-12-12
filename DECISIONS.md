@@ -622,3 +622,7 @@ sharing with someone new took two visits: invite them, wait, then share.
   `items/links.ts`). It does not depend on the list's mode or on whether the user may change items:
   the agent's own access decides what it can do. `CopyButton` got a `caption` (the visible text)
   for this; its accessible names are "Copy link to <title>" and "Copy for agent: <title>".
+
+## Editing a list from its own page (2026-12-12)
+
+- Since the sidebar links straight to lists, the list page is where people are; "Edit list" was only on the project page's list rows. The list page's header now has an "Edit list" button (next to "Share") for everyone the list allows `edit_list`, opening the same `EditListDialog` (name, description, mode, assignment required, where new items go). Not on the bare page of the focus display.
