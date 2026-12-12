@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 
 import { serverName } from '../agents/connect'
 import type { Schemas } from '../api/client'
-import { ACME, ADA_IN_ORGS, apiError, BETA, CLAUDE_AGENT, config, json, MCP_URL, mockApi } from '../test/api'
+import { ACME, ADA_IN_ORGS, apiError, BETA, CLAUDE_AGENT, config, json, MCP_URL, mockApi, project } from '../test/api'
 import { renderApp } from '../test/render'
 
 type Agent = Schemas['AgentOut']
@@ -197,6 +197,51 @@ test('"How to connect" shows the instructions for any agent', async () => {
 
   await user.click(within(panel).getByRole('button', { name: 'Done' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('"Limit to" a project gives the address and the commands for that project only', async () => {
+  const website = project(ACME, '0190a000-0000-7000-8000-0000000000a1', 'Website & Shop')
+  mockApi(
+    routes([CLAUDE_AGENT], {
+      [`GET /api/orgs/${ACME.id}/projects`]: json([website, project(ACME, '0190a000-0000-7000-8000-0000000000a2', 'Admin')]),
+    }),
+  )
+  const user = userEvent.setup()
+  renderApp('/o/acme/agents')
+
+  await user.click(await screen.findByRole('button', { name: 'Connect Claude' }))
+  const panel = screen.getByRole('dialog', { name: 'Connect Claude' })
+  const limit = await within(panel).findByRole('combobox', { name: 'Limit to' })
+  expect(limit).toHaveDisplayValue('The whole organization')
+  expect(limit).toHaveAccessibleDescription(/only sees that project's lists/)
+  expect(within(panel).getByLabelText('MCP server URL')).toHaveTextContent(MCP_URL)
+
+  await user.selectOptions(limit, within(limit).getByRole('option', { name: 'Project: Website & Shop' }))
+  const scoped = `${MCP_URL}/p/${website.id}`
+  const name = `${SERVER}-website-shop`
+  expect(within(panel).getByLabelText('MCP server URL').textContent).toBe(scoped)
+  const tabPanel = within(panel).getByRole('tabpanel')
+  expect(within(tabPanel).getByLabelText('Command for all your projects').textContent).toBe(
+    `claude mcp add --scope user --transport http ${name} ${scoped}`,
+  )
+  await user.click(within(panel).getByRole('tab', { name: 'Codex' }))
+  expect(within(tabPanel).getByLabelText('Command').textContent).toBe(`codex mcp add ${name} --url ${scoped}`)
+  await user.click(within(panel).getByRole('tab', { name: 'Claude desktop / claude.ai' }))
+  expect(within(tabPanel).getByLabelText('Remote MCP server URL').textContent).toBe(scoped)
+
+  await user.selectOptions(limit, within(limit).getByRole('option', { name: 'The whole organization' }))
+  expect(within(panel).getByLabelText('MCP server URL').textContent).toBe(MCP_URL)
+})
+
+test('an organization without projects gets no "Limit to"', async () => {
+  mockApi(routes([CLAUDE_AGENT]))
+  const user = userEvent.setup()
+  renderApp('/o/acme/agents')
+
+  await user.click(await screen.findByRole('button', { name: 'Connect Claude' }))
+  const panel = screen.getByRole('dialog', { name: 'Connect Claude' })
+  expect(await within(panel).findByLabelText('MCP server URL')).toHaveTextContent(MCP_URL)
+  expect(within(panel).queryByRole('combobox', { name: 'Limit to' })).not.toBeInTheDocument()
 })
 
 test('the copy button puts the URL on the clipboard', async () => {

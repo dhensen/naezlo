@@ -19,6 +19,7 @@ from naezlo.auth import CurrentUser, OptionalCurrentUser
 from naezlo.config import SettingsDep
 from naezlo.db import SessionDep
 from naezlo.errors import oauth_error_response
+from naezlo.mcp_scope import McpScope, McpScopeKind
 from naezlo.services import oauth, oauth_tokens
 
 root_router = APIRouter(tags=["oauth"])
@@ -51,6 +52,22 @@ async def authorization_server_metadata(settings: SettingsDep) -> JSONResponse:
 async def protected_resource_metadata(settings: SettingsDep) -> JSONResponse:
     """RFC 9728 protected resource metadata of the MCP endpoint."""
     return _metadata_response(oauth.protected_resource_metadata(settings))
+
+
+# The constrained paths of the MCP endpoint (`naezlo.mcp_scope`) are resources of their own:
+# RFC 9728 wants the document's `resource` to be the address the client connects to.
+@root_router.get("/.well-known/oauth-protected-resource/mcp/p/{project_id:uuid}")
+async def project_resource_metadata(project_id: uuid.UUID, settings: SettingsDep) -> JSONResponse:
+    """RFC 9728 metadata of the MCP endpoint limited to one project (`/mcp/p/<id>`)."""
+    scope = McpScope(McpScopeKind.PROJECT, project_id)
+    return _metadata_response(oauth.protected_resource_metadata(settings, scope))
+
+
+@root_router.get("/.well-known/oauth-protected-resource/mcp/l/{list_id:uuid}")
+async def list_resource_metadata(list_id: uuid.UUID, settings: SettingsDep) -> JSONResponse:
+    """RFC 9728 metadata of the MCP endpoint limited to one list (`/mcp/l/<id>`)."""
+    scope = McpScope(McpScopeKind.LIST, list_id)
+    return _metadata_response(oauth.protected_resource_metadata(settings, scope))
 
 
 @root_router.post(oauth.REGISTRATION_PATH, status_code=201)

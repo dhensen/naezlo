@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from naezlo.config import Settings
 from naezlo.errors import OAuthError
+from naezlo.mcp_scope import canonical_mcp_resource, resource_requirement
 from naezlo.models import (
     Agent,
     OAuthAccessToken,
@@ -122,13 +123,15 @@ async def _authenticate_client(session: AsyncSession, form: dict[str, str]) -> O
 
 
 def _requested_resource(settings: Settings, form: dict[str, str]) -> str | None:
-    """The RFC 8707 resource of the request: absent, or the MCP endpoint."""
+    """The RFC 8707 resource of the request: absent, or the MCP endpoint or one of its
+    constrained paths."""
     resource = form.get("resource")
     if resource is None:
         return None
-    if resource.rstrip("/") != settings.mcp_resource_url:
-        raise OAuthError("invalid_target", f"resource must be {settings.mcp_resource_url}")
-    return settings.mcp_resource_url
+    try:
+        return canonical_mcp_resource(settings, resource)
+    except ValueError:
+        raise OAuthError("invalid_target", resource_requirement(settings)) from None
 
 
 def _verifier_matches(verifier: str, challenge: str) -> bool:

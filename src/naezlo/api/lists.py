@@ -10,10 +10,9 @@ them (`PUT /api/lists/{id}/display`); `ListOut.display` is the caller's own choi
 import uuid
 from dataclasses import replace
 from datetime import datetime
-from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import BaseModel, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from naezlo.api.deps import (
@@ -30,14 +29,16 @@ from naezlo.permissions import ListAccess, ListAction, list_access, list_accesse
 from naezlo.principals import Principal
 from naezlo.services.items import count_items
 from naezlo.services.list_displays import list_display, list_displays, set_list_display
-from naezlo.services.lists import create_list, delete_list, update_list
+from naezlo.services.lists import (
+    ListDescription,
+    ListName,
+    create_list,
+    delete_list,
+    update_list,
+)
 
 project_router = APIRouter(prefix="/projects/{project_id}/lists", tags=["lists"])
 router = APIRouter(prefix="/lists/{list_id}", tags=["lists"])
-
-# todo_lists.name holds 200 characters.
-ListName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-ListDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 
 class ListIn(BaseModel):

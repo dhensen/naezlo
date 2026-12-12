@@ -15,10 +15,14 @@ from dataclasses import dataclass
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from naezlo.db import SessionScope
-from naezlo.errors import AppError
+from naezlo.errors import AppError, NotFoundError
+from naezlo.mcp_scope import McpScope, McpScopeKind, current_mcp_scope
+from naezlo.models import Project, TodoList
+from naezlo.permissions import accessible_lists, effective_project_role, list_access
 from naezlo.principals import Principal
 from naezlo.services.oauth import MCP_SCOPE
 from naezlo.services.oauth_tokens import resolve_access_token
@@ -55,6 +59,77 @@ class AgentTokenVerifier:
 class AgentContext:
     principal: Principal
     session: AsyncSession
+    # The project or list the connection's address limits it to (`naezlo.mcp_scope`).
+    scope: McpScope | None = None
+
+    def reaches(self, todo_list: TodoList) -> bool:
+        """Whether the list is inside the connection's constraint (not whether the agent may
+        see it: that is `list_access`)."""
+        match self.scope:
+            case None:
+                return True
+            case McpScope(kind=McpScopeKind.PROJECT, id=project_id):
+                return todo_list.project_id == project_id
+            case McpScope(id=list_id):
+                return todo_list.id == list_id
+
+    def narrow(self, query: Select[TodoList]) -> Select[TodoList]:
+        """A query for lists, limited to the connection's constraint."""
+        match self.scope:
+            case None:
+                return query
+            case McpScope(kind=McpScopeKind.PROJECT, id=project_id):
+                return query.where(TodoList.project_id == project_id)
+            case McpScope(id=list_id):
+                return query.where(TodoList.id == list_id)
+
+    @property
+    def lists_hint(self) -> str:
+        """Where to find the lists, for a not-found message."""
+        match self.scope:
+            case None:
+                return "Call list_lists for the lists you can use."
+            case McpScope(kind=McpScopeKind.PROJECT, id=project_id):
+                return (
+                    f"This connection only reaches the lists of project {project_id}: "
+                    "call list_lists for them."
+                )
+            case McpScope(id=list_id):
+                return f"This connection only reaches list {list_id}: call get_list with it."
+
+
+async def project_reachable(session: AsyncSession, principal: Principal, project: Project) -> bool:
+    """Whether the project exists for the agent: it has a role on it or sees a list in it
+    (the rule of the HTTP list index)."""
+    if await effective_project_role(session, principal, project) is not None:
+        return True
+    in_project = accessible_lists(principal).where(TodoList.project_id == project.id)
+    return await session.scalar(select(in_project.exists())) or False
+
+
+async def _require_scope(session: AsyncSession, principal: Principal, scope: McpScope) -> None:
+    """The error of every tool call when the constraint names nothing the agent can see."""
+    if scope.kind is McpScopeKind.PROJECT:
+        project = await session.get(Project, scope.id)
+        found = project is not None and await project_reachable(session, principal, project)
+    else:
+        todo_list = await session.get(TodoList, scope.id)
+        found = todo_list is not None and (
+            await list_access(
+                session,
+                principal,
+                todo_list,
+                await session.get_one(Project, todo_list.project_id),
+            )
+            is not None
+        )
+    if not found:
+        raise NotFoundError(
+            f"This connection is limited to {scope.kind} {scope.id} (its address ends in "
+            f"{scope.path}), and that {scope.kind} does not exist or you have no access to "
+            f"it. Ask a person to check the address in your MCP settings or to share the "
+            f"{scope.kind} with you."
+        )
 
 
 def current_principal() -> Principal:
@@ -77,9 +152,12 @@ def agent_context_factory(session_scope: SessionScope) -> AgentContextFactory:
         ends and rolled back when it raises. An `AppError` raised inside the block becomes
         the SDK's `ToolError` with the same message."""
         principal = current_principal()
+        scope = current_mcp_scope()
         try:
             async with session_scope() as session:
-                yield AgentContext(principal=principal, session=session)
+                if scope is not None:
+                    await _require_scope(session, principal, scope)
+                yield AgentContext(principal=principal, session=session, scope=scope)
         except AppError as error:
             # An error the services and the permission service raise on purpose (not found,
             # not allowed, conflict): the agent gets its message as the tool's error. The

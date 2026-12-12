@@ -52,6 +52,7 @@ test('create an agent, see how to connect it, and delete it', async ({ page }) =
   await projectForm.getByLabel('Name').fill('Website')
   await projectForm.getByRole('button', { name: 'Create' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Website' })).toBeVisible()
+  const projectId = new URL(page.url()).pathname.split('/p/')[1]
   await page.getByRole('button', { name: 'New list' }).click()
   const listForm = page.getByRole('dialog', { name: 'New list' })
   await expect(listForm.getByRole('radio', { name: 'Mixed' })).toBeChecked()
@@ -73,6 +74,12 @@ test('create an agent, see how to connect it, and delete it', async ({ page }) =
   await row.getByRole('button', { name: 'Connect Claude' }).click()
   await expect(panel.getByLabel('MCP server URL', { exact: true })).toHaveText(mcpUrl)
   await expect(panel.getByRole('note')).toBeHidden()
+  // Limited to the project, the tool gets the project's own address.
+  await panel.getByRole('combobox', { name: 'Limit to' }).selectOption({ label: 'Project: Website' })
+  await expect(panel.getByLabel('MCP server URL', { exact: true })).toHaveText(`${mcpUrl}/p/${projectId}`)
+  await expect(panel.getByRole('tabpanel').getByLabel('Command for all your projects', { exact: true })).toContainText(
+    `-website ${mcpUrl}/p/${projectId}`,
+  )
   await panel.getByRole('button', { name: 'Done' }).click()
 
   // And from the page, for any agent.

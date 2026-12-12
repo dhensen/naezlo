@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
+import pytest
 from httpx import AsyncClient
 from mcp.client.auth.utils import validate_authorization_response_iss
 from mcp.shared.auth import OAuthMetadata
@@ -178,6 +179,27 @@ async def test_minimal_request_without_state_scope_and_resource(
     assert code.resource is None
 
 
+@pytest.mark.parametrize("path", ["p", "l"])
+async def test_a_constrained_mcp_path_is_a_resource_too(
+    client: AsyncClient, db_session: AsyncSession, path: str
+) -> None:
+    """`/mcp/p/<project id>` and `/mcp/l/<list id>` take the same tokens as `/mcp`."""
+    me = await sign_in(client)
+    agent = await create_agent(client, me["organizations"][0]["id"])
+    scope_id = uuid.uuid4()
+    request_id = await start(
+        client, await register(client), resource=f"{ISSUER}/mcp/{path}/{scope_id}/"
+    )
+
+    response = await client.post(
+        f"/api/oauth/requests/{request_id}/approve", json={"agent_id": agent["id"]}
+    )
+
+    assert "code" in callback_params(response.json()["redirect_url"])
+    code = (await db_session.execute(select(OAuthAuthorizationCode))).scalar_one()
+    assert code.resource == f"{ISSUER}/mcp/{path}/{scope_id}"
+
+
 async def test_redirect_uri_keeps_its_own_query(client: AsyncClient) -> None:
     callback = "https://app.example.com/cb?tenant=a%20b"
     await sign_in(client)
@@ -226,6 +248,9 @@ async def test_other_invalid_requests_go_back_to_the_client(client: AsyncClient)
         ({"response_type": "token"}, "unsupported_response_type"),
         ({"scope": "mcp admin"}, "invalid_scope"),
         ({"resource": "https://other.example.com/mcp"}, "invalid_target"),
+        ({"resource": f"{ISSUER}/mcp/other"}, "invalid_target"),
+        ({"resource": f"{ISSUER}/mcp/p/not-a-uuid"}, "invalid_target"),
+        ({"resource": f"{ISSUER}/mcpx"}, "invalid_target"),
     ):
         response = await client.get("/authorize", params=authorize_params(client_id, **overrides))
 
