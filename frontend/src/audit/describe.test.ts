@@ -8,6 +8,8 @@ const BACKLOG = todoList(WEBSITE, 'l1', 'Backlog')
 const IN_LIST = { scope: 'list' } as const
 const IN_PROJECT = { scope: 'project', listNames: new Map([[BACKLOG.id, BACKLOG.name]]) } as const
 const GRACE = { kind: 'user', id: 'u2', name: 'Grace Hopper' }
+// A grant for someone who is invited and has not signed in yet.
+const INVITED = { kind: 'invitation', id: 'i2', name: 'alan@example.com' }
 // The actor of the `auditEvent` fixture.
 const ADA_ACTOR = { kind: 'user', id: ADA.user.id, name: ADA.user.name }
 
@@ -37,6 +39,18 @@ test.each([
   ['list_grant.set', { principal: GRACE, role: { old: null, new: 'viewer' } }, 'gave Grace Hopper the role Viewer on this list'],
   ['list_grant.set', { principal: GRACE, role: { old: null, new: 'none' } }, 'gave Grace Hopper no access on this list'],
   ['list_grant.revoked', { principal: GRACE, role: 'none' }, 'removed the role No access of Grace Hopper on this list'],
+  [
+    'project_grant.set',
+    { principal: INVITED, role: { old: null, new: 'viewer' } },
+    'gave alan@example.com (invited) the role Viewer on the project',
+  ],
+  ['list_grant.revoked', { principal: INVITED, role: 'editor' }, 'removed the role Editor of alan@example.com (invited) on this list'],
+  [
+    'project_grant.accepted',
+    { principal: GRACE, role: { old: null, new: 'editor' }, invitation: { id: 'i1', email: 'grace@example.com' } },
+    'accepted the invitation and got the role Editor on the project',
+  ],
+  ['list_grant.accepted', { principal: GRACE, role: { old: null, new: 'none' } }, 'accepted the invitation, with no access on this list'],
   ['token.issued', {}, 'did something else (token.issued)'],
 ])('%s in a list log: %s', (action, details, sentence) => {
   expect(describeEvent(auditEvent(BACKLOG, action, details), IN_LIST)).toBe(sentence)

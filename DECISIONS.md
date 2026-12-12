@@ -534,3 +534,62 @@ The problem: an item's notes were the only place to write anything, so progress,
 - **MCP**: `add_comment(item_id, text)` (needs `COMMENT`); `get_item(item_id)`: the item with its full notes, its assignee, `created_by` / `completed_by` (kind and name), `created_at` and its comments, oldest first (author kind and name, text, time); `complete_item(item_id, comment?)` completes and then adds the comment in the same transaction, so a refused completion (assignment) adds nothing. `get_list` gives each item's notes as a preview (200 characters, cut at a word, with "…") with `notes_truncated` and `comment_count`, and its description says to call `get_item` before working on an item. `claim_item` does not return the comments: its description points to `get_item`, which keeps the shapes simple.
 - **Steering agents is text**: the tool descriptions say to record progress, findings, questions and decisions with `add_comment` and to use `update_item` for the task description only; the server instructions add that an unassigned item an agent knows is done may be claimed and completed with a comment that says how it knows, and that an item assigned to someone else is left alone, with a comment to suggest it is done.
 - **UI**: the row's notes button ("Details of <title>") opens the item's details: the notes, "Added by <avatar> <name> · <date and time>" (and "Done by" for a done item), then the comments (avatar, name, time, the text with its line breaks) and a field with "Comment" (Ctrl or Cmd + Enter sends) when the list allows `comment`. The button is there for every reader now, not only where there are notes. A comment the user may delete has a quiet "Delete" with the in-row "Yes, delete" / "Cancel". A row shows a speech bubble with the count when there are comments ("3 comments" for a screen reader). The comments are a query under `['lists', <id>, 'comments', <item id>]`, so a live change to the list fetches them again; adding and deleting update that query and the item's count (`src/comments/hooks.ts`). Comments are `<article>`s, not a list, so the item rows keep their count of list items. The comment text is marked `data-notes`, so the dyslexia-friendly display sets it like the notes.
+
+## Sharing with invited people (2026-12-12)
+
+The problem: a person could only be given a project or list role after their first sign-in, so
+sharing with someone new took two visits: invite them, wait, then share.
+
+- **Pending grants are their own tables**, `pending_project_grants` and `pending_list_grants`
+  (`invitation_id`, `project_id` / `list_id`, `role` with the existing types `project_role` and
+  `list_role`, so `none` on a list; unique per invitation and target). They are deleted with their
+  invitation, project or list. Not a third `principal_kind`: that type is also the actor of every
+  audit event and the kind of an assignee, and an invitation is neither; it does not act and has no
+  permissions. No permission rule reads the pending tables: they give nobody access until they are
+  turned into grants. They do not count for the last-admin rule of a project either.
+- **The grants API takes them as a third kind of grantee**: `principal_kind` in the grant shapes
+  is `GranteeKind` (`user | agent | invitation`); `principal_id` is the invitation's id, `name` and
+  `email` its address. `GET .../grants` lists them with the others in one order (oldest first, by
+  the UUIDv7 ids of both tables), `PUT` creates or changes them and `DELETE .../grants/{id}` takes
+  either kind of id. An invitation of another organization (or an unknown one) is the usual 422
+  `invalid_principal`. The same people as before may do it: project admins, list admins. The
+  inherited grants of a list include the project's pending ones.
+- **Who can be picked**: `GET /api/orgs/{org_id}/invitees` (`[{id, email}]`) is open to every member,
+  because a project admin does not have to manage the organization; the full invitations list (role,
+  inviter) stays with owners and admins. Members already see each other's addresses.
+- **Sharing with an address**: `POST /api/projects/{id}/grants/invite` and
+  `POST /api/lists/{id}/grants/invite` (`{email, role}`, same admin dependency as `PUT`) give the
+  role to the member with that address, else to its pending invitation, else invite the address to
+  the organization as a member first (or add it at once when it has an account, as
+  `POST .../invitations` does). Only that last step needs an owner or admin of the organization:
+  anyone else gets 403 for an address that is nobody yet and nothing is created. The answer is
+  `{status: granted | added | invited, message, email_sent, grant}`; the mail is the usual
+  invitation (or "added") mail with one sentence more that names what was shared, sent with
+  `try_send` after the change is flushed. `services/sharing.py` (`grantee_for_email`) decides; the
+  messages come from `announce_invitation` / `announce_added` in `api/invitations.py`, shared with
+  the invite route.
+- **Acceptance**: `accept_pending_invitations` (every sign-in) turns the pending grants of each
+  invitation into grants of the user before it deletes the invitation, in the same transaction.
+  A grant the user has already on that project or list is kept (that only happens when an
+  invitation and a membership exist at once, a race). Each new grant is recorded as
+  `project_grant.accepted` / `list_grant.accepted` by the new member, with `principal`, `role {old:
+  null, new}` and `invitation {id, email}` in the details; the log says "accepted the invitation
+  and got the role Editor on the project". A new action rather than `*_grant.set`, because the
+  actor did not give the role to themselves.
+- **Audit and revoking**: setting, changing and revoking a pending grant record `*_grant.set` /
+  `*_grant.revoked` with `principal: {kind: "invitation", id, name: <email>}` ("gave
+  alan@example.com (invited) the role Viewer"). Revoking the invitation records a `*_grant.revoked`
+  for each of its pending grants (`drop_pending_grants`), so a project's log does not show a role
+  that never ends; `revoke_invitation` takes the acting `Principal` for that. Deleting a project or a
+  list records only its own event, as before.
+- **UI**: the share dialog's picker is a combobox now instead of a `<select>`: typing filters
+  members (name or address), invited addresses ("alan@example.com · invited") and agents, grouped.
+  For owners and admins of the organization (`organization.role` from `/api/me`) a typed address
+  that matches no member and no invitation adds "Invite <address>"; the button then says "Invite"
+  and the answer's `message` is shown in a note. Others get a sentence that only owners and admins
+  can invite someone new. A pending grant is a row with the marker "Invited" and the address as its
+  name, changed and removed like any other.
+- **Not done**: assigning items to an invited person; an agent cannot be invited (it exists from
+  the Agents page on). The invitations section of the settings page does not show what an invitation
+  was given.
+

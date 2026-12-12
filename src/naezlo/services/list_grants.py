@@ -2,6 +2,7 @@
 
 The callers check that the acting principal is admin on the list (`ListAdminContextDep`).
 A list grant replaces the principal's project role on that list (`naezlo.permissions`).
+Pending grants of invitations (`services/pending_grants.py`) are listed and revoked here too.
 """
 
 import uuid
@@ -15,8 +16,10 @@ from naezlo.errors import NotFoundError
 from naezlo.models import (
     Agent,
     AuditAction,
+    Invitation,
     ListGrant,
     ListRole,
+    PendingListGrant,
     PrincipalKind,
     Project,
     TodoList,
@@ -24,38 +27,61 @@ from naezlo.models import (
 )
 from naezlo.principals import Principal
 from naezlo.services.audit import record_event
+from naezlo.services.pending_grants import (
+    GranteeKind,
+    pending_list_grants,
+    revoke_pending_list_grant,
+)
 from naezlo.services.project_grants import find_grantable_principal, grantee
 
 
 @dataclass(frozen=True)
 class ListGrantView:
-    """A list grant with the display data of its principal."""
+    """A list grant, or a pending one of an invitation, with the display data of its grantee."""
 
-    grant: ListGrant
+    grant: ListGrant | PendingListGrant
+    kind: GranteeKind
+    # The user's, the agent's or the invitation's id.
     principal_id: uuid.UUID
+    # An invitation's name is its email address.
     name: str
-    # Users only; an agent has no email address.
+    # Users and invitations; an agent has no email address.
     email: str | None
 
 
 def _view(grant: ListGrant, user: User | None, agent: Agent | None) -> ListGrantView:
+    kind = GranteeKind(grant.principal_kind.value)
     if user is not None:
-        return ListGrantView(grant=grant, principal_id=user.id, name=user.name, email=user.email)
+        return ListGrantView(grant, kind, principal_id=user.id, name=user.name, email=user.email)
     # The check constraint on list_grants guarantees one of the two.
     assert agent is not None
-    return ListGrantView(grant=grant, principal_id=agent.id, name=agent.name, email=None)
+    return ListGrantView(grant, kind, principal_id=agent.id, name=agent.name, email=None)
+
+
+def pending_list_view(grant: PendingListGrant, invitation: Invitation) -> ListGrantView:
+    return ListGrantView(
+        grant,
+        GranteeKind.INVITATION,
+        principal_id=invitation.id,
+        name=invitation.email,
+        email=invitation.email,
+    )
 
 
 async def list_list_grants(session: AsyncSession, todo_list: TodoList) -> list[ListGrantView]:
-    """The grants on the list itself (not the inherited project roles), oldest first."""
+    """The grants on the list itself (not the inherited project roles), pending ones of
+    invitations included, oldest first."""
     rows = await session.execute(
         select(ListGrant, User, Agent)
         .outerjoin(User, User.id == ListGrant.user_id)
         .outerjoin(Agent, Agent.id == ListGrant.agent_id)
         .where(ListGrant.list_id == todo_list.id)
-        .order_by(ListGrant.id)
     )
-    return [_view(grant, user, agent) for grant, user, agent in rows]
+    views = [_view(grant, user, agent) for grant, user, agent in rows]
+    pending = await pending_list_grants(session, todo_list)
+    views += [pending_list_view(grant, invitation) for grant, invitation in pending]
+    # Ids are UUIDv7: in the order they were made, across both tables.
+    return sorted(views, key=lambda view: view.grant.id)
 
 
 async def set_list_grant(
@@ -125,8 +151,8 @@ async def set_list_grant(
 async def revoke_list_grant(
     session: AsyncSession, actor: Principal, todo_list: TodoList, grant_id: uuid.UUID
 ) -> None:
-    """Delete a grant of this list, on behalf of `actor`. 404 for an unknown id or a grant of
-    another list.
+    """Delete a grant (or a pending grant of an invitation) of this list, on behalf of `actor`.
+    404 for an unknown id or a grant of another list.
 
     The principal falls back to their role on the project, if they have one.
     """
@@ -139,6 +165,8 @@ async def revoke_list_grant(
         )
     ).one_or_none()
     if row is None:
+        if await revoke_pending_list_grant(session, actor, todo_list, grant_id):
+            return
         raise NotFoundError("Grant not found")
     grant, user, agent = row
     details = {"principal": grantee(grant.principal_kind, user, agent), "role": grant.role.value}

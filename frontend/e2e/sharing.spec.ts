@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { signIn, uniqueUser } from './helpers.ts'
 
@@ -28,6 +28,12 @@ async function newProject(page: Page) {
   }
 }
 
+/** Find someone in the share dialog's picker by typing `search`, and pick the option `label`. */
+async function pick(dialog: Locator, search: string, label: string) {
+  await dialog.getByRole('combobox', { name: 'Person or agent' }).fill(search)
+  await dialog.getByRole('option', { name: label, exact: true }).click()
+}
+
 test('share a project as viewer, then raise the person to editor on one list', async ({ page, browser }) => {
   const owner = await signIn(page)
   const { organizationId, projectUrl, groceriesUrl, choresUrl } = await newProject(page)
@@ -52,9 +58,7 @@ test('share a project as viewer, then raise the person to editor on one list', a
   await expect(projectGrants.getByRole('listitem')).toHaveCount(1)
   await expect(projectGrants.getByRole('listitem').filter({ hasText: owner.name })).toContainText('Person')
   await expect(projectDialog.getByRole('combobox', { name: `Role of ${owner.name}` })).toHaveValue('admin')
-  await projectDialog
-    .getByRole('combobox', { name: 'Person or agent' })
-    .selectOption({ label: `${guest.name} (${guest.email})` })
+  await pick(projectDialog, guest.email, `${guest.name} (${guest.email})`)
   await projectDialog.getByRole('combobox', { name: 'Role', exact: true }).selectOption('viewer')
   await projectDialog.getByRole('button', { name: 'Add' }).click()
   await expect(projectDialog.getByRole('combobox', { name: `Role of ${guest.name}` })).toHaveValue('viewer')
@@ -88,9 +92,7 @@ test('share a project as viewer, then raise the person to editor on one list', a
   await expect(listDialog.getByText('Nobody has a role of their own on this list.')).toBeVisible()
   const inherited = listDialog.getByRole('list', { name: 'Access from the project' })
   await expect(inherited.getByRole('listitem').filter({ hasText: guest.name })).toContainText('Viewer')
-  await listDialog
-    .getByRole('combobox', { name: 'Person or agent' })
-    .selectOption({ label: `${guest.name} (${guest.email})` })
+  await pick(listDialog, guest.email, `${guest.name} (${guest.email})`)
   await expect(listDialog.getByRole('combobox', { name: 'Role', exact: true }).getByRole('option')).toHaveText([
     'Viewer',
     'Editor',
@@ -130,5 +132,54 @@ test('share a project as viewer, then raise the person to editor on one list', a
   await guestPage.goto(groceriesUrl)
   await expect(guestPage.getByText('You can read this list, but not change its items.')).toBeVisible()
   await expect(guestPage.getByText('Buy milk')).toBeVisible()
+  await guestContext.close()
+})
+
+test('share a project with someone new by email: they see it after their first sign-in', async ({ page, browser }) => {
+  await signIn(page)
+  const { projectUrl } = await newProject(page)
+  const guest = uniqueUser('Alan Turing')
+
+  // The owner types the address of someone who has no account yet.
+  await page.goto(projectUrl)
+  await page.getByRole('button', { name: 'Share' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Share Household' })
+  await dialog.getByRole('combobox', { name: 'Person or agent' }).fill(guest.email)
+  await dialog.getByRole('option', { name: `Invite ${guest.email}` }).click()
+  await dialog.getByRole('combobox', { name: 'Role', exact: true }).selectOption('editor')
+  await dialog.getByRole('button', { name: 'Invite' }).click()
+  const grants = dialog.getByRole('list', { name: 'People and agents with access' })
+  await expect(grants.getByRole('listitem').filter({ hasText: guest.email })).toContainText('Invited')
+  await expect(dialog.getByRole('combobox', { name: `Role of ${guest.email}` })).toHaveValue('editor')
+  await expect(dialog.getByRole('note')).toContainText(`An invitation was emailed to ${guest.email}.`)
+
+  // The invitation is offered in the picker of a list, before the person ever signed in.
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Chores' }).click()
+  await page.getByRole('button', { name: 'Share' }).click()
+  const listDialog = page.getByRole('dialog', { name: 'Share Chores' })
+  await pick(listDialog, guest.email, `${guest.email} · invited`)
+  await listDialog.getByRole('combobox', { name: 'Role', exact: true }).selectOption('none')
+  await listDialog.getByRole('button', { name: 'Add' }).click()
+  await expect(listDialog.getByRole('combobox', { name: `Role of ${guest.email}` })).toHaveValue('none')
+  await listDialog.getByRole('button', { name: 'Done' }).click()
+
+  // They sign in for the first time: they are a member, and the project is shared with them.
+  const guestContext = await browser.newContext()
+  const guestPage = await guestContext.newPage()
+  await signIn(guestPage, { user: guest })
+  await guestPage.goto(projectUrl)
+  await expect(guestPage.getByRole('heading', { level: 1, name: 'Household' })).toBeVisible()
+  await expect(guestPage.getByRole('main').getByRole('link', { name: 'Groceries' })).toBeVisible()
+  await expect(guestPage.getByRole('main').getByRole('link', { name: 'Chores' })).toHaveCount(0)
+  await expect(guestPage.getByRole('button', { name: 'New list' })).toBeVisible()
+
+  // The owner now sees a person with that role instead of the invitation.
+  await page.goto(projectUrl)
+  await page.getByRole('button', { name: 'Share' }).click()
+  const row = grants.getByRole('listitem').filter({ hasText: guest.email })
+  await expect(row).toContainText(guest.name)
+  await expect(row).toContainText('Person')
+  await expect(dialog.getByRole('combobox', { name: `Role of ${guest.name}` })).toHaveValue('editor')
   await guestContext.close()
 })

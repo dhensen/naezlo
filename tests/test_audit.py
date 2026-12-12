@@ -599,3 +599,105 @@ async def test_audit_events_table(db_session: AsyncSession) -> None:
         )
     ).all()
     assert foreign_keys == ["fk_audit_events_organization_id_organizations"]
+
+
+async def test_pending_grant_events(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """A grant for an invitation is recorded like any grant, with the invitation as the
+    grantee; revoking the invitation records the end of its pending grants, and accepting it
+    records the grants the new member gets, by them."""
+    org_id, project_id, list_id, _ = await ada_list(client)
+    user = await ada(db_session)
+    invited = await client.post(
+        f"/api/orgs/{org_id}/invitations", json={"email": "grace@example.com"}
+    )
+    invitation_id = invited.json()["invitation"]["id"]
+    invitee = {"kind": "invitation", "id": invitation_id, "name": "grace@example.com"}
+    body = {"principal_kind": "invitation", "principal_id": invitation_id, "role": "viewer"}
+
+    project_grant = await client.put(f"/api/projects/{project_id}/grants", json=body)
+    event = await last_event(db_session)
+    assert_by_ada(event, user, org_id)
+    assert event.action == "project_grant.set"
+    assert (event.target_kind, event.target_id) == (
+        "project_grant",
+        uuid.UUID(project_grant.json()["id"]),
+    )
+    assert (event.project_id, event.list_id) == (uuid.UUID(project_id), None)
+    assert event.details == {"principal": invitee, "role": {"old": None, "new": "viewer"}}
+
+    list_grant = await client.put(f"/api/lists/{list_id}/grants", json={**body, "role": "editor"})
+    event = await last_event(db_session)
+    assert event.action == "list_grant.set"
+    assert (event.project_id, event.list_id) == (uuid.UUID(project_id), uuid.UUID(list_id))
+    assert event.details == {"principal": invitee, "role": {"old": None, "new": "editor"}}
+    assert (
+        await client.put(f"/api/lists/{list_id}/grants", json={**body, "role": "none"})
+    ).status_code == 200
+    assert (await last_event(db_session)).details["role"] == {"old": "editor", "new": "none"}
+
+    # The same role again is no change.
+    before = await actions(db_session)
+    await client.put(f"/api/lists/{list_id}/grants", json={**body, "role": "none"})
+    assert await actions(db_session) == before
+
+    # Revoking the pending list grant, then the invitation (with its project grant).
+    assert (
+        await client.delete(f"/api/lists/{list_id}/grants/{list_grant.json()['id']}")
+    ).status_code == 204
+    event = await last_event(db_session)
+    assert (event.action, event.details) == (
+        "list_grant.revoked",
+        {"principal": invitee, "role": "none"},
+    )
+    assert (
+        await client.delete(f"/api/orgs/{org_id}/invitations/{invitation_id}")
+    ).status_code == 204
+    event = await last_event(db_session)
+    assert_by_ada(event, user, org_id)
+    assert (event.action, event.target_id, event.project_id) == (
+        "project_grant.revoked",
+        uuid.UUID(project_grant.json()["id"]),
+        uuid.UUID(project_id),
+    )
+    assert event.details == {"principal": invitee, "role": "viewer"}
+
+    # A new invitation with grants, accepted at the sign-in.
+    invited = await client.post(
+        f"/api/orgs/{org_id}/invitations", json={"email": "grace@example.com"}
+    )
+    invitation_id = invited.json()["invitation"]["id"]
+    body["principal_id"] = invitation_id
+    await client.put(f"/api/projects/{project_id}/grants", json=body)
+    await client.put(f"/api/lists/{list_id}/grants", json={**body, "role": "admin"})
+    before = len(await all_events(db_session))
+
+    grace = await sign_in(other_client, "grace@example.com", "Grace")
+
+    accepted = (await all_events(db_session))[before:]
+    assert [event.action for event in accepted] == [
+        "project_grant.accepted",
+        "list_grant.accepted",
+    ]
+    grace_principal = {"kind": "user", "id": grace["user"]["id"], "name": "Grace"}
+    via = {"id": invitation_id, "email": "grace@example.com"}
+    for event, role, list_of in zip(
+        accepted, ("viewer", "admin"), (None, uuid.UUID(list_id)), strict=True
+    ):
+        assert event.organization_id == uuid.UUID(org_id)
+        assert (event.actor_kind, str(event.actor_id), event.actor_name) == (
+            PrincipalKind.USER,
+            grace["user"]["id"],
+            "Grace",
+        )
+        assert (event.project_id, event.list_id) == (uuid.UUID(project_id), list_of)
+        assert event.details == {
+            "principal": grace_principal,
+            "role": {"old": None, "new": role},
+            "invitation": via,
+        }
+    grants = (await client.get(f"/api/projects/{project_id}/grants")).json()
+    assert accepted[0].target_id == uuid.UUID(grants[-1]["id"])
+    assert accepted[0].target_kind == "project_grant"
+    assert accepted[1].target_kind == "list_grant"

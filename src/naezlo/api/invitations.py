@@ -1,4 +1,8 @@
-"""Invitations: invite someone to an organization by email, list, resend and revoke pending ones."""
+"""Invitations: invite someone to an organization by email, list, resend and revoke pending ones.
+
+`announce_invitation` and `announce_added` email the person and word the outcome; the routes
+that share a project or list with an email address (`api/project_grants.py`) use them too.
+"""
 
 import uuid
 from datetime import datetime
@@ -7,13 +11,13 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, EmailStr
 
-from naezlo.api.deps import OrgAdminContextDep
+from naezlo.api.deps import OrgAdminContextDep, OrgContextDep
 from naezlo.api.members import MemberOut
-from naezlo.config import SettingsDep
+from naezlo.config import Settings, SettingsDep
 from naezlo.db import SessionDep
 from naezlo.errors import AppError
-from naezlo.mailer import MailerDep
-from naezlo.models import Invitation, InvitationRole, User
+from naezlo.mailer import Mailer, MailerDep
+from naezlo.models import Invitation, InvitationRole, Membership, Organization, User
 from naezlo.services.invitation_mails import added_mail, invitation_mail, try_send
 from naezlo.services.invitations import (
     get_invitation,
@@ -23,6 +27,7 @@ from naezlo.services.invitations import (
 )
 
 router = APIRouter(prefix="/orgs/{org_id}/invitations", tags=["invitations"])
+invitees_router = APIRouter(prefix="/orgs/{org_id}/invitees", tags=["invitations"])
 
 
 class InvitationIn(BaseModel):
@@ -69,6 +74,54 @@ def _invitation_out(invitation: Invitation, invited_by: User | None) -> Invitati
     )
 
 
+async def announce_invitation(
+    settings: Settings,
+    mailer: Mailer | None,
+    organization: Organization,
+    inviter: User,
+    invitation: Invitation,
+    shared: str | None = None,
+) -> tuple[bool, str]:
+    """Email a new invitation; whether it went out, and what happened in words. `shared` names
+    what was shared with the invitee along with it (`the project "X"`)."""
+    email = invitation.email
+    mail = invitation_mail(settings, organization, inviter, email, invitation.role, shared)
+    sent = await try_send(mailer, mail)
+    if shared is None:
+        later = f"{email} joins {organization.name} the next time they sign in."
+        resend = 'use "Resend" to try again'
+        joins = "They join"
+    else:
+        later = (
+            f"{email} joins {organization.name} and gets access to {shared}"
+            " the next time they sign in."
+        )
+        resend = 'use "Resend" in the organization settings to try again'
+        joins = f"They join and get access to {shared}"
+    if sent:
+        return sent, f"An invitation was emailed to {email}. {joins} when they sign in."
+    if mailer is None:
+        return sent, f"No email is sent. {later}"
+    return sent, f"The email could not be sent; {resend}. {later}"
+
+
+async def announce_added(
+    settings: Settings,
+    mailer: Mailer | None,
+    organization: Organization,
+    inviter: User,
+    added: tuple[Membership, User],
+    shared: str | None = None,
+) -> tuple[bool, str]:
+    """Tell someone with an account that they are a member now; whether the mail went out,
+    and what happened in words."""
+    membership, user = added
+    mail = added_mail(settings, organization, inviter, user, membership.role, shared)
+    sent = await try_send(mailer, mail)
+    message = f"{user.email} already has an account and is now a member."
+    return sent, f"{message} They were told by email." if sent else message
+
+
 @router.post("", status_code=201)
 async def invite_route(
     body: InvitationIn,
@@ -82,29 +135,18 @@ async def invite_route(
     # The mail goes out after the change is flushed. When it fails the change stands, and
     # the message says so: an invitation works without its email.
     if isinstance(result, Invitation):
-        joins = f"{result.email} joins {organization.name} the next time they sign in."
-        mail = invitation_mail(settings, organization, org.user, result.email, result.role)
-        sent = await try_send(mailer, mail)
-        if sent:
-            message = f"An invitation was emailed to {result.email}. They join when they sign in."
-        elif mailer is None:
-            message = f"No email is sent. {joins}"
-        else:
-            message = f'The email could not be sent; use "Resend" to try again. {joins}'
+        sent, message = await announce_invitation(settings, mailer, organization, org.user, result)
         return InviteResultOut(
             status="invited",
             message=message,
             email_sent=sent,
             invitation=_invitation_out(result, org.user),
         )
+    sent, message = await announce_added(settings, mailer, organization, org.user, result)
     membership, user = result
-    sent = await try_send(
-        mailer, added_mail(settings, organization, org.user, user, membership.role)
-    )
-    message = f"{user.email} already has an account and is now a member."
     return InviteResultOut(
         status="added",
-        message=f"{message} They were told by email." if sent else message,
+        message=message,
         email_sent=sent,
         member=MemberOut(user_id=user.id, email=user.email, name=user.name, role=membership.role),
     )
@@ -139,4 +181,20 @@ async def resend_invitation_route(
 async def revoke_invitation_route(
     invitation_id: uuid.UUID, org: OrgAdminContextDep, session: SessionDep
 ) -> None:
-    await revoke_invitation(session, org.organization.id, invitation_id)
+    await revoke_invitation(session, org.principal, org.organization.id, invitation_id)
+
+
+class InviteeOut(BaseModel):
+    """A pending invitation as the sharing dialogs offer it: who can get a grant before they
+    sign in."""
+
+    id: uuid.UUID
+    email: str
+
+
+@invitees_router.get("")
+async def list_invitees_route(org: OrgContextDep, session: SessionDep) -> list[InviteeOut]:
+    """The pending invitations of the organization, for every member: a project or list admin
+    may share with an invited person without managing the organization."""
+    invitations = await list_invitations(session, org.organization.id)
+    return [InviteeOut(id=invitation.id, email=invitation.email) for invitation, _ in invitations]
