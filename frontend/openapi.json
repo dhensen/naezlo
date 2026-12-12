@@ -1018,6 +1018,19 @@
           "created_by": {
             "$ref": "#/components/schemas/ActorOut"
           },
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the item is due; null when it has none",
+            "title": "Due On"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1069,6 +1082,7 @@
           "assignee",
           "comment_count",
           "agent_session",
+          "due_on",
           "created_at",
           "updated_at"
         ],
@@ -1076,7 +1090,7 @@
         "type": "object"
       },
       "ItemPatch": {
-        "description": "Only the fields that are sent change. `notes: null` removes the notes, and\n`agent_session: null` (or an empty string) the agent session.",
+        "description": "Only the fields that are sent change. `notes: null` removes the notes,\n`agent_session: null` (or an empty string) the agent session and `due_on: null` the due\ndate.",
         "properties": {
           "agent_session": {
             "anyOf": [
@@ -1089,6 +1103,19 @@
               }
             ],
             "title": "Agent Session"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the item is due, as YYYY-MM-DD; null removes it",
+            "title": "Due On"
           },
           "notes": {
             "anyOf": [

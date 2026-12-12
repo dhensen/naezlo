@@ -1469,6 +1469,11 @@ export interface components {
             created_at: string;
             created_by: components["schemas"]["ActorOut"];
             /**
+             * Due On
+             * @description The day the item is due; null when it has none
+             */
+            due_on: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -1493,12 +1498,18 @@ export interface components {
         };
         /**
          * ItemPatch
-         * @description Only the fields that are sent change. `notes: null` removes the notes, and
-         *     `agent_session: null` (or an empty string) the agent session.
+         * @description Only the fields that are sent change. `notes: null` removes the notes,
+         *     `agent_session: null` (or an empty string) the agent session and `due_on: null` the due
+         *     date.
          */
         ItemPatch: {
             /** Agent Session */
             agent_session?: string | null;
+            /**
+             * Due On
+             * @description The day the item is due, as YYYY-MM-DD; null removes it
+             */
+            due_on?: string | null;
             /** Notes */
             notes?: string | null;
             status?: components["schemas"]["ItemStatus"] | null;

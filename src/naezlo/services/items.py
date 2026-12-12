@@ -7,12 +7,14 @@ An item can have an assignee: the person or agent who works on it. In a list wit
 `assignment_required` only the assignee can complete an item, which `update_item` checks.
 """
 
+import re
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import StringConstraints
+from pydantic import BeforeValidator, StringConstraints
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +41,21 @@ ItemNotes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1
 # Where the agent session that works on an item (or wrote a comment) can be found and resumed:
 # free text such as "claude --resume <id> in ~/work/app on laptop". Empty means none.
 ItemAgentSession = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _iso_date(value: object) -> object:
+    """Only a date or a text of the form YYYY-MM-DD; pydantic would also take a time stamp,
+    a number or "20261224"."""
+    if (isinstance(value, str) and ISO_DATE.fullmatch(value)) or (
+        isinstance(value, date) and not isinstance(value, datetime)
+    ):
+        return value
+    raise ValueError("must be a date as YYYY-MM-DD")
+
+
+# The day an item is due, as an ISO date (YYYY-MM-DD) and nothing else.
+ItemDueOn = Annotated[date, BeforeValidator(_iso_date)]
 
 
 def shorten(text: str, limit: int) -> str:
@@ -334,6 +351,7 @@ async def create_item(
     notes: str | None = None,
     *,
     agent_session: str | None = None,
+    due_on: date | None = None,
 ) -> Item:
     """Add an open item to the list, created by `principal`: at the end, or at the top (the
     others move down one) when the list has `new_items_at` top."""
@@ -352,6 +370,7 @@ async def create_item(
         title=title.strip(),
         notes=_clean_notes(notes),
         agent_session=clean_agent_session(agent_session),
+        due_on=due_on,
         status=ItemStatus.OPEN,
         position=position,
         created_by_kind=principal.kind,
@@ -361,6 +380,16 @@ async def create_item(
     await session.flush()
     await _record(session, principal, AuditAction.ITEM_CREATED, item, todo_list.project_id)
     return item
+
+
+def _editable(item: Item) -> dict[str, object]:
+    """The fields of an item that `item.updated` records the changes of."""
+    return {
+        "title": item.title,
+        "notes": item.notes,
+        "agent_session": item.agent_session,
+        "due_on": item.due_on,
+    }
 
 
 async def update_item(
@@ -374,9 +403,12 @@ async def update_item(
     status: ItemStatus | None = None,
     agent_session: str | None = None,
     set_agent_session: bool = False,
+    due_on: date | None = None,
+    set_due_on: bool = False,
 ) -> Item:
     """Change the title and the status (when given), the notes (when `set_notes`; None
-    clears them) and the agent session (when `set_agent_session`; None or empty clears it).
+    clears them), the agent session (when `set_agent_session`; None or empty clears it) and
+    the due date (when `set_due_on`; None clears it).
 
     Going from open to done records `principal` and the time as the completion; going back to
     open clears both. In a list with `assignment_required` only the item's assignee can
@@ -384,10 +416,10 @@ async def update_item(
     it is someone else's. Setting the status an item already has changes nothing: an item that is
     done keeps its first completion.
 
-    The audit log gets `item.updated` for a changed title, notes or agent session and
+    The audit log gets `item.updated` for a changed title, notes, agent session or due date and
     `item.completed` or `item.reopened` for a changed status (both when one call does both).
     """
-    old = {"title": item.title, "notes": item.notes, "agent_session": item.agent_session}
+    old = _editable(item)
     status_action: AuditAction | None = None
     if title is not None:
         item.title = title.strip()
@@ -395,6 +427,8 @@ async def update_item(
         item.notes = _clean_notes(notes)
     if set_agent_session:
         item.agent_session = clean_agent_session(agent_session)
+    if set_due_on:
+        item.due_on = due_on
     if status is not None and status is not item.status:
         if status is ItemStatus.DONE:
             await _require_assignee(session, principal, item)
@@ -414,9 +448,7 @@ async def update_item(
     await session.flush()
     # updated_at and completed_at are set by the database.
     await session.refresh(item)
-    changed = changes(
-        old, {"title": item.title, "notes": item.notes, "agent_session": item.agent_session}
-    )
+    changed = changes(old, _editable(item))
     if changed:
         await _record(session, principal, AuditAction.ITEM_UPDATED, item, changes=changed)
     if status_action is not None:

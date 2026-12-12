@@ -3,8 +3,8 @@ import type { Page } from '@playwright/test'
 
 import { signIn } from './helpers.ts'
 
-// Fields in an item's details: the agent session (where the agent session that worked on the
-// item can be resumed).
+// Fields in an item's details: the due date, and the agent session (where the agent session
+// that worked on the item can be resumed).
 
 interface Me {
   organizations: { id: string; slug: string }[]
@@ -54,4 +54,60 @@ test('the agent session shows in the details and a person can change it', async 
   await page.reload()
   await page.getByRole('button', { name: 'Details of Write copy' }).click()
   await expect(page.getByRole('group', { name: 'Agent session' })).toContainText('https://claude.ai/code/session_1')
+})
+
+test('a due date set in the details shows in the row and stays after a reload', async ({ page }) => {
+  await signIn(page)
+  const { path } = await listWithItem(page)
+  await page.goto(path)
+  const items = page.getByRole('list', { name: 'Open items' })
+  await expect(items.getByRole('img', { name: /^Due / })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Details of Write copy' }).click()
+  const field = page.getByLabel('Due date', { exact: true })
+  await field.fill('2030-03-15')
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH')
+  await field.press('Enter')
+  expect((await saved).status()).toBe(200)
+  await expect(items.getByRole('img', { name: 'Due 15 Mar 2030' })).toBeVisible()
+
+  await page.reload()
+  await expect(items.getByRole('img', { name: 'Due 15 Mar 2030' })).toBeVisible()
+
+  // A day that has passed: overdue while the item is open.
+  await page.getByRole('button', { name: 'Details of Write copy' }).click()
+  await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('2030-03-15')
+  await page.getByLabel('Due date', { exact: true }).fill('2020-01-02')
+  await page.getByLabel('Due date', { exact: true }).blur()
+  await expect(items.getByRole('img', { name: 'Due 2 Jan 2020, overdue' })).toBeVisible()
+
+  const cleared = page.waitForResponse((response) => response.request().method() === 'PATCH')
+  await page.getByRole('button', { name: 'Clear due date' }).click()
+  expect((await cleared).status()).toBe(200)
+  await expect(items.getByRole('img', { name: /^Due / })).toHaveCount(0)
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true })
+
+  test('a row with a due date and an agent session in its details fits the screen', async ({ page }) => {
+    await signIn(page)
+    const { path, itemId } = await listWithItem(page)
+    const response = await page.request.patch(`/api/items/${itemId}`, {
+      data: { due_on: '2030-03-15', agent_session: `${RESUME} ${'x'.repeat(120)}` },
+    })
+    expect(response.status()).toBe(200)
+    await page.goto(path)
+
+    await expect(page.getByRole('img', { name: 'Due 15 Mar 2030' })).toBeVisible()
+    await page.getByRole('button', { name: 'Details of Write copy' }).tap()
+    await expect(page.getByLabel('Due date', { exact: true })).toHaveCSS('font-size', '16px')
+    const clear = await page.getByRole('button', { name: 'Clear due date' }).boundingBox()
+    expect(clear?.height).toBeGreaterThanOrEqual(36)
+    await expect(page.getByRole('group', { name: 'Agent session' })).toBeVisible()
+    const overflow = await page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    )
+    expect(overflow).toBe(0)
+  })
 })

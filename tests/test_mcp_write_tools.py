@@ -81,8 +81,8 @@ async def test_every_write_tool_explains_itself(app: FastAPI, client: AsyncClien
         for name in WRITE_TOOLS
     }
     assert parameters == {
-        "add_item": ({"list_id", "title", "notes", "session"}, ["list_id", "title"]),
-        "update_item": ({"item_id", "title", "notes", "session"}, ["item_id"]),
+        "add_item": ({"list_id", "title", "notes", "session", "due_on"}, ["list_id", "title"]),
+        "update_item": ({"item_id", "title", "notes", "session", "due_on"}, ["item_id"]),
         "complete_item": ({"item_id", "comment", "session"}, ["item_id"]),
         "reopen_item": ({"item_id"}, ["item_id"]),
         "move_item": ({"item_id", "before_item_id"}, ["item_id"]),
@@ -165,7 +165,8 @@ async def test_update_item_changes_title_and_notes(
     assert same["status"] == "open"
     assert (
         nothing
-        == "Error executing tool update_item: Nothing to change: pass title, notes or session."
+        == "Error executing tool update_item: Nothing to change: pass title, notes, session or "
+        "due_on."
     )
     [item] = await api_items(client, list_id)
     assert (item["title"], item["notes"]) == ("Dishes", None)

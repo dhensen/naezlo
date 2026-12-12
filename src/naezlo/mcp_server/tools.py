@@ -2,7 +2,7 @@
 `Principal`; every permission check goes through `naezlo.permissions`."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -37,6 +37,7 @@ from naezlo.principals import Principal
 from naezlo.services.actors import actor_name, actor_names
 from naezlo.services.comments import CommentText, add_comment, count_comments, list_comments
 from naezlo.services.items import (
+    ISO_DATE,
     ITEM_ASSIGNED_TO_OTHER,
     ITEM_NOT_ASSIGNED,
     ItemAgentSession,
@@ -165,6 +166,9 @@ class ItemInfo(BaseModel):
         description="Where the agent session that works or worked on the item can be found "
         "and resumed; null when nobody said"
     )
+    due_on: date | None = Field(
+        description="The day the item is due (YYYY-MM-DD); null when it has none"
+    )
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
@@ -228,6 +232,33 @@ class DeletedItem(BaseModel):
 
 ItemId = Annotated[uuid.UUID, Field(description="The id of an item from get_list or add_item")]
 
+DueOnParameter = Annotated[
+    str | None,
+    Field(
+        description="The day the item is due, as YYYY-MM-DD (such as 2026-12-24); leave out to "
+        "keep it, pass an empty string to remove it"
+    ),
+]
+
+
+def _due_on(value: str) -> date | None:
+    """The due date a tool was given: a date, or None for an empty string (no due date)."""
+    value = value.strip()
+    if value == "":
+        return None
+    try:
+        if ISO_DATE.fullmatch(value):
+            return date.fromisoformat(value)
+    except ValueError:
+        pass
+    raise AppError(
+        422,
+        "invalid_due_on",
+        f"due_on {value!r} is not a date: pass it as YYYY-MM-DD (such as 2026-12-24), "
+        "or an empty string to remove the due date.",
+    )
+
+
 # What the `session` parameters ask for: something a person can use to find the agent session
 # again (DECISIONS.md, "Agent session on items and comments").
 SESSION_HINT = (
@@ -269,6 +300,7 @@ def _item_info(ctx: AgentContext, item: Item, assignee: Principal | None) -> Ite
         assigned_to_you=assignee is not None and (assignee.kind, assignee.id) == (you.kind, you.id),
         position=item.position,
         agent_session=item.agent_session,
+        due_on=item.due_on,
         created_at=item.created_at,
         updated_at=item.updated_at,
         completed_at=item.completed_at,
@@ -592,14 +624,23 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 f"agent_session. {SESSION_HINT}"
             ),
         ] = None,
+        due_on: DueOnParameter = None,
     ) -> ChangedItem:
         """Add an open item to a list, at the top or the end as the list is set (new_items_at
-        in list_lists). Needs the editor role on the list (see role in list_lists). Use
-        move_item to put it somewhere else in the list."""
+        in list_lists), optionally with the day it is due (due_on). Needs the editor role on
+        the list (see role in list_lists). Use move_item to put it somewhere else in the
+        list."""
         async with agent_context() as ctx:
             todo_list, _, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
+            due = None if due_on is None else _due_on(due_on)
             item = await create_item(
-                ctx.session, ctx.principal, todo_list, title, notes, agent_session=session
+                ctx.session,
+                ctx.principal,
+                todo_list,
+                title,
+                notes,
+                agent_session=session,
+                due_on=due,
             )
             return await _changed_item(ctx, item)
 
@@ -623,19 +664,21 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 f"to keep it, pass an empty string to remove it. {SESSION_HINT}"
             ),
         ] = None,
+        due_on: DueOnParameter = None,
     ) -> ChangedItem:
-        """Change the title, the notes or the agent session of an item. The notes are the
-        description of the task: record progress, findings, questions and decisions with
-        add_comment instead. Needs the editor role on the item's list. Use complete_item and
-        reopen_item for the status, move_item for the place."""
+        """Change the title, the notes, the agent session or the due date (due_on) of an
+        item. The notes are the description of the task: record progress, findings,
+        questions and decisions with add_comment instead. Needs the editor role on the item's
+        list. Use complete_item and reopen_item for the status, move_item for the place."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
-            if title is None and notes is None and session is None:
+            if title is None and notes is None and session is None and due_on is None:
                 raise AppError(
                     422,
                     "nothing_to_update",
-                    "Nothing to change: pass title, notes or session.",
+                    "Nothing to change: pass title, notes, session or due_on.",
                 )
+            due = None if due_on is None else _due_on(due_on)
             item = await update_item(
                 ctx.session,
                 ctx.principal,
@@ -645,6 +688,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 set_notes=notes is not None,
                 agent_session=session,
                 set_agent_session=session is not None,
+                due_on=due,
+                set_due_on=due_on is not None,
             )
             return await _changed_item(ctx, item)
 

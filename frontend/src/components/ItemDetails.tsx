@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { useAppConfig } from '../auth/hooks'
 import { useAddComment, useComments, useDeleteComment } from '../comments/hooks'
 import type { Comment } from '../comments/hooks'
+import { formatDueDate } from '../items/due'
 import type { Item } from '../items/hooks'
 import { agentPrompt, itemUrl } from '../items/links'
 import { Avatar } from './Avatar'
@@ -73,6 +74,76 @@ export function ItemLinks({ item }: { item: Item }) {
         caption="Copy for agent"
         title="Copy a prompt that tells an agent with the MCP server to work on this item"
       />
+    </div>
+  )
+}
+
+interface ItemDueDateProps {
+  item: Item
+  /** Whether the user may change the item: then the due date is a field with "Clear". */
+  canChange: boolean
+  /** Saves the due date (`YYYY-MM-DD`); null removes it. */
+  onSave: (dueOn: string | null) => void
+}
+
+/**
+ * The day the item is due: a native date field for people who may change the item, the date
+ * as text for the others (nothing when there is none). The field saves when it loses the
+ * focus or on Enter, not on every change: typing a year fires a change for each digit.
+ */
+export function ItemDueDate({ item, canChange, onSave }: ItemDueDateProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const id = useId()
+  const due = item.due_on
+
+  if (!canChange) {
+    return due === null ? null : (
+      <p className="text-sm text-ink-600">
+        Due date: <span className="font-medium text-ink-800">{formatDueDate(due)}</span>
+      </p>
+    )
+  }
+
+  function save() {
+    // An empty or half-typed field keeps the date; "Clear" removes it.
+    if (draft !== null && draft !== '' && draft !== due) {
+      onSave(draft)
+    }
+    setDraft(null)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <label htmlFor={id} className="text-sm font-semibold text-ink-800">
+        Due date
+      </label>
+      <input
+        id={id}
+        type="date"
+        value={draft ?? due ?? ''}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            save()
+          }
+        }}
+        className={`min-h-9 ${TEXT_AREA} py-1 sm:min-h-0`}
+      />
+      {due !== null && (
+        <button
+          type="button"
+          aria-label="Clear due date"
+          className={`${QUIET_BUTTON} hover:text-red-700`}
+          onClick={() => {
+            setDraft(null)
+            onSave(null)
+          }}
+        >
+          Clear
+        </button>
+      )}
     </div>
   )
 }

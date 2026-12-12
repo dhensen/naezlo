@@ -131,6 +131,7 @@ export function item(
     assignee: null,
     comment_count: 0,
     agent_session: null,
+    due_on: null,
     created_at: '2026-11-01T10:00:00Z',
     updated_at: '2026-11-01T10:00:00Z',
     ...overrides,

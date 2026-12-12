@@ -25,6 +25,7 @@ This is a todolist app. Will be built in public.
   bottom in one press
 - Comments on items: progress, questions and decisions by people and agents, next to the
   notes that describe the task; every item shows who added it (and who completed it) and when
+- Due dates on items: the row says "Today", "Tomorrow", "Mon" or "15 Dec", red when overdue
 - Agents record the session they work in on an item and on their comments (such as
   `claude --resume <id>` and the working directory), so people can find and resume it later
 - Link to an item (`/i/<id>`, "Copy link" in its details), and "Copy for agent": a prompt to

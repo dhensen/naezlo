@@ -11,7 +11,7 @@ the assignee can complete an item (409 `item_not_assigned` / `item_assigned_to_o
 
 import uuid
 from collections.abc import Collection
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, field_validator
@@ -33,6 +33,7 @@ from naezlo.services.actors import Actor, actor_name, actor_names
 from naezlo.services.comments import count_comments
 from naezlo.services.items import (
     ItemAgentSession,
+    ItemDueOn,
     ItemNotes,
     ItemTitle,
     assign_item,
@@ -56,13 +57,17 @@ class ItemIn(BaseModel):
 
 
 class ItemPatch(BaseModel):
-    """Only the fields that are sent change. `notes: null` removes the notes, and
-    `agent_session: null` (or an empty string) the agent session."""
+    """Only the fields that are sent change. `notes: null` removes the notes,
+    `agent_session: null` (or an empty string) the agent session and `due_on: null` the due
+    date."""
 
     title: ItemTitle | None = None
     notes: ItemNotes | None = None
     status: ItemStatus | None = None
     agent_session: ItemAgentSession | None = None
+    due_on: ItemDueOn | None = Field(
+        default=None, description="The day the item is due, as YYYY-MM-DD; null removes it"
+    )
 
     @field_validator("title", "status")
     @classmethod
@@ -122,6 +127,7 @@ class ItemOut(BaseModel):
         description="Where the agent session that works on the item can be found and resumed "
         '(free text, such as "claude --resume <id> in ~/work/app on laptop")'
     )
+    due_on: date | None = Field(description="The day the item is due; null when it has none")
     created_at: datetime
     updated_at: datetime
 
@@ -177,6 +183,7 @@ async def items_out(
                 assignee=None if assignee is None else _assignee_out(assignee),
                 comment_count=comment_counts[item.id],
                 agent_session=item.agent_session,
+                due_on=item.due_on,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
             )
@@ -243,6 +250,8 @@ async def update_item_route(
         status=body.status,
         agent_session=body.agent_session,
         set_agent_session="agent_session" in body.model_fields_set,
+        due_on=body.due_on,
+        set_due_on="due_on" in body.model_fields_set,
     )
     return await _one_out(session, ctx, item)
 

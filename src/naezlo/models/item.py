@@ -2,10 +2,11 @@
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -75,3 +76,5 @@ class Item(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # ("claude --resume <id> in ~/work/app on laptop", a cloud session's URL). For people who
     # want to see later which session built something.
     agent_session: Mapped[str | None] = mapped_column(String(500))
+    # The day the item is due: a calendar date without a time or a time zone.
+    due_on: Mapped[date | None] = mapped_column(Date)
