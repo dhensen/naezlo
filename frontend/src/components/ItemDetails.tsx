@@ -14,7 +14,7 @@ const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 
 // Fields are 16px on a phone (src/index.css); anything pressed is at least 36px there.
 const TEXT_AREA =
-  'rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
+  'rounded-lg border border-ink-300 bg-surface px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
 const QUIET_BUTTON =
   'inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg px-2 py-1 text-sm font-medium text-ink-500 hover:bg-ink-100 sm:min-h-0 sm:min-w-0 sm:text-xs'
 
@@ -34,7 +34,7 @@ function ByLine({ label, actor, at }: { label: string; actor: Item['created_by']
       <span>{label}</span>
       <Avatar name={actor.name} kind={actor.kind} className="size-5" />
       <span className="font-medium text-ink-800 wrap-anywhere">{actor.name}</span>
-      {actor.kind === 'agent' && <span className="text-xs text-brand-700">(agent)</span>}
+      {actor.kind === 'agent' && <span className="text-xs text-agent-700">(agent)</span>}
       <span aria-hidden="true" className="text-ink-400">
         ·
       </span>
@@ -136,7 +136,7 @@ export function ItemComments({ item, canComment }: ItemCommentsProps) {
             <button
               type="submit"
               disabled={blank || add.isPending}
-              className="min-h-9 rounded-lg bg-brand-600 px-3 py-1 text-sm font-medium text-white hover:bg-brand-700 disabled:bg-ink-300 sm:min-h-0"
+              className="min-h-9 rounded-lg bg-primary px-3 py-1 text-sm font-medium text-on-fill hover:bg-primary-hover disabled:bg-ink-300 sm:min-h-0"
             >
               Comment
             </button>
@@ -158,7 +158,7 @@ function CommentRow({ item, comment }: { item: Item; comment: Comment }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="text-sm font-semibold text-ink-900 wrap-anywhere">{author.name}</span>
-          {author.kind === 'agent' && <span className="text-xs font-medium text-brand-700">agent</span>}
+          {author.kind === 'agent' && <span className="text-xs font-medium text-agent-700">agent</span>}
           <When at={comment.created_at} />
         </p>
         <p data-notes className="text-sm whitespace-pre-wrap text-ink-800 wrap-anywhere">

@@ -555,12 +555,31 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   that changes open items fetches `projectsKey(orgId)` again. Each project has its lists under it
   (`SidebarProject`, on `useProjectLists`), so a list's name is on the page twice: find a list link `within`
   `main` or the navigation "Projects", in vitest and in Playwright.
-- Look and feel: the tokens are in `frontend/src/index.css` (`@theme`): `ink-*` (text, lines, surfaces; there is
-  no `slate`), `brand-*` (the blue of the logo: primary buttons, the selected tab or link, anything of an agent),
-  `mint-*` (the green tick: done, and what is the user's own), `shadow-card` (a list or card on the page) and
-  `shadow-float` (a menu, a dialog). The typeface is Instrument Sans (`@fontsource-variable/instrument-sans`).
-  Controls are `rounded-lg`, cards `rounded-xl`, dialogs `rounded-2xl`. No upper-case labels.
-- A person is shown as a round `<Avatar kind="user">`, an agent as a blue square `<Avatar kind="agent">`
+- Look and feel: the tokens are in `frontend/src/index.css` (`@theme`, the light values with the blue accent):
+  `ink-*` (text, lines, quiet panels; there is no `slate`), `brand-*` (the user's accent: the selected tab or link,
+  focus, tints), `agent-*` (always the logo's blue: anything of an agent), `mint-*` (the green tick: done, and what
+  is the user's own), `shadow-card` (a list or card on the page) and `shadow-float` (a menu, a dialog). The
+  typeface is Instrument Sans (`@fontsource-variable/instrument-sans`). Controls are `rounded-lg`, cards
+  `rounded-xl`, dialogs `rounded-2xl`. No upper-case labels.
+- Dark mode and the accent (`frontend/src/appearance.css`, generated values: `.dark` and `data-accent` on `<html>`)
+  only work when code names tokens. Never a literal colour (`white`, `black`, a hex in a TSX file, `slate-*`):
+  the page is `bg-canvas`, a card, dialog, menu or field `bg-surface`, a filled button `bg-primary
+  hover:bg-primary-hover text-on-fill` (`bg-danger` / `bg-done` for delete / the focus "Done"), an avatar
+  `bg-agent` / `bg-person` with `text-on-fill`, a command block `bg-code text-on-code`, behind a dialog
+  `bg-backdrop`, a ring that cuts out of a card `ring-surface`. Every scale (`ink`, `brand`, `agent`, `mint`, `red`,
+  `amber`) flips in dark mode, so `bg-X-50 text-X-700`, `text-ink-500` and `border-ink-200` are right in both; but
+  never put `text-on-fill` on a scale step (`bg-brand-600 text-on-fill` turns light-on-light in dark mode). A new
+  token gets a light value in `@theme` and a dark one through `frontend/scripts/appearance_palette.py`, which
+  writes `appearance.css` (never edit it by hand; `uv run python frontend/scripts/appearance_palette.py`);
+  `dark:` exists for what a token cannot say. Check a visible change in dark mode too
+  (`SCREENSHOT_DIR=<dir>` with `frontend/e2e/appearance.spec.ts`); new text colour pairs go in its contrast check.
+- Appearance: `users.theme` / `users.accent` (`Theme`, `Accent` in `models/user.py`), `MeOut.appearance`,
+  `PATCH /api/me/appearance` (`api/me.py`). Frontend: `src/appearance/appearance.ts` (`THEMES`, `ACCENTS`,
+  `applyAppearance`, `storedAppearance`; the inline script in `frontend/index.html` repeats its storage key and
+  colours), `src/appearance/hooks.ts` (`useAppearance`, `useApplyAppearance` in `App`, `useChangeAppearance`,
+  `useDarkPage` for an image that must switch), the dialog `components/AppearanceDialog.tsx` from the user menu.
+  vitest resets the class and `data-accent` on `<html>` after every test (`src/test/setup.ts`).
+- A person is shown as a round `<Avatar kind="user">`, an agent as a blue square `<Avatar kind="agent">` (blue in every accent)
   (`src/components/Avatar.tsx`, decoration: the initial is drawn by CSS and is not in the text). An item's tick box
   is a native checkbox with the class `tick`; a `<select>` gets the class `select` (our arrow instead of the
   browser's). A row's secondary actions are quiet (`text-ink-500`) and only turn red on hover when they delete.
@@ -569,8 +588,8 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   of those, or to a token, change `styles.css` / `index.html` there too.
 - The logo is `<Logo className="h-7" />` (`frontend/src/components/Logo.tsx`; `markOnPhone` for the top
   bar, `decorative` next to a text that says the name). Its images in `frontend/src/assets/` (`logo.png`,
-  `logo-mark.png`, `favicon.png`) are cut from `assets/naezlo-logo.png`, the original; its name is its
-  `alt`, from `APP_NAME`.
+  `logo-mark.png`, `favicon.png`) are cut from `assets/naezlo-logo.png`, the original; `logo-dark.png` and
+  `logo-mark-dark.png` are the dark mode's (light word, lighter N). Its name is its `alt`, from `APP_NAME`.
 - Installing on a phone: the web app manifest is `webManifest()` in `frontend/src/manifest.ts` (written to the
   build and answered on the dev server by the plugin in `vite.config.ts`), its icons are files in
   `frontend/public/`. A new icon goes in both. There is no service worker, on purpose (DECISIONS.md,

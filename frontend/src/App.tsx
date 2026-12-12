@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router'
 
+import { useApplyAppearance } from './appearance/hooks'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppLayout } from './components/AppLayout'
 import { AgentsPage } from './pages/AgentsPage'
@@ -19,6 +20,7 @@ import { ProjectPage } from './pages/ProjectPage'
 // organization go under /o/:orgSlug, where the layout shows the sidebar and
 // `useCurrentOrganization()` gives the organization.
 export function App() {
+  useApplyAppearance()
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

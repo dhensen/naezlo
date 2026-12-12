@@ -30,7 +30,7 @@ export function OrganizationSwitcher({ current }: { current: Organization | null
           aria-haspopup="true"
           aria-expanded={open}
           aria-label={`Organization: ${label}`}
-          className="flex max-w-full items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-ink-800 hover:border-ink-300 hover:bg-ink-50"
+          className="flex max-w-full items-center gap-1.5 rounded-lg border border-ink-200 bg-surface px-2.5 py-1.5 text-sm font-semibold text-ink-800 hover:border-ink-300 hover:bg-ink-50"
           onClick={() => setOpen((value) => !value)}
         >
           <span className="truncate">{label}</span>
@@ -39,7 +39,7 @@ export function OrganizationSwitcher({ current }: { current: Organization | null
           </svg>
         </button>
         {open && (
-          <div className="absolute left-0 z-20 mt-1 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-ink-200 bg-white py-1 shadow-float">
+          <div className="absolute left-0 z-20 mt-1 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-ink-200 bg-surface py-1 shadow-float">
             <p className="px-3 pt-2 pb-1 text-xs font-semibold text-ink-500">
               Organizations
             </p>

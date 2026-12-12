@@ -15,7 +15,7 @@ export function Avatar({ name, kind, className = 'size-6' }: AvatarProps) {
       <span
         aria-hidden="true"
         data-avatar="agent"
-        className={`inline-flex shrink-0 items-center justify-center rounded-md bg-brand-600 text-white ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-md bg-agent text-on-fill ${className}`}
       >
         <ModeIcon mode="ai_only" className="size-[62%]" />
       </span>
@@ -27,7 +27,7 @@ export function Avatar({ name, kind, className = 'size-6' }: AvatarProps) {
       data-avatar="user"
       // The initial is drawn by the stylesheet: it is decoration, not part of the row's text.
       data-initial={name.trim().charAt(0).toUpperCase()}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ink-800 text-[0.6875rem] leading-none font-semibold text-white before:content-[attr(data-initial)] ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-person text-[0.6875rem] leading-none font-semibold text-on-fill before:content-[attr(data-initial)] ${className}`}
     />
   )
 }

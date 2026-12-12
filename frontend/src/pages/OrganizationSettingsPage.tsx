@@ -23,16 +23,16 @@ type Role = Member['role']
 
 const ROLE_LABELS: Record<Role, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
 
-const INPUT = 'rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
+const INPUT = 'rounded-lg border border-ink-300 bg-surface px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
 const PRIMARY_BUTTON =
-  'rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60'
+  'rounded-lg bg-primary px-3 py-2 text-sm font-medium text-on-fill hover:bg-primary-hover disabled:opacity-60'
 const SMALL_BUTTON =
   'rounded-lg border border-ink-300 px-2.5 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-60 sm:py-1'
 const DANGER_BUTTON =
-  'rounded-lg border border-ink-300 bg-white px-2.5 py-1.5 text-sm font-medium text-red-700 hover:border-red-300 hover:bg-red-50 disabled:opacity-60 sm:py-1'
+  'rounded-lg border border-ink-300 bg-surface px-2.5 py-1.5 text-sm font-medium text-red-700 hover:border-red-300 hover:bg-red-50 disabled:opacity-60 sm:py-1'
 // Below `sm` a member is a block of lines (name, email, then role and action) instead of a table row.
 const MEMBER_ROW = 'flex flex-wrap items-center gap-x-3 py-2 sm:table-row'
-const SECTION = 'flex flex-col gap-3 rounded-xl border border-ink-200 bg-white shadow-card p-4'
+const SECTION = 'flex flex-col gap-3 rounded-xl border border-ink-200 bg-surface shadow-card p-4'
 
 /** Settings of an organization (`/o/:orgSlug/settings`): name, members and invitations. */
 export function OrganizationSettingsPage() {
@@ -207,7 +207,7 @@ function MembersSection({ organization, canManage }: SectionProps) {
                             remove.reset()
                             changeRole.mutate({ userId: member.user_id, role: event.target.value as Role })
                           }}
-                          className="select rounded-lg border border-ink-300 bg-white px-2 py-1.5 text-sm sm:py-1"
+                          className="select rounded-lg border border-ink-300 bg-surface px-2 py-1.5 text-sm sm:py-1"
                         >
                           {choices.map((role) => (
                             <option key={role} value={role}>

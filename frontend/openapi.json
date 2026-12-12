@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "Accent": {
+        "description": "The colour of what is pressed and selected. Blue is the logo's.",
+        "enum": [
+          "blue",
+          "violet",
+          "teal",
+          "green",
+          "orange",
+          "rose"
+        ],
+        "title": "Accent",
+        "type": "string"
+      },
       "ActionGroup": {
         "description": "The actions as a reader sorts them: what happened to items, to the lists (and the\nproject they are in), or to who has access.",
         "enum": [
@@ -158,6 +171,50 @@
           }
         },
         "title": "AgentPatch",
+        "type": "object"
+      },
+      "AppearanceIn": {
+        "description": "What to change; a left-out field stays as it is.",
+        "properties": {
+          "accent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Accent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Theme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "AppearanceIn",
+        "type": "object"
+      },
+      "AppearanceOut": {
+        "description": "The user's own theme and accent colour, the same on every device they sign in on.",
+        "properties": {
+          "accent": {
+            "$ref": "#/components/schemas/Accent"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/Theme"
+          }
+        },
+        "required": [
+          "theme",
+          "accent"
+        ],
+        "title": "AppearanceOut",
         "type": "object"
       },
       "ApproveIn": {
@@ -1703,6 +1760,9 @@
       },
       "MeOut": {
         "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/AppearanceOut"
+          },
           "organizations": {
             "items": {
               "$ref": "#/components/schemas/MyOrganizationOut"
@@ -1716,7 +1776,8 @@
         },
         "required": [
           "user",
-          "organizations"
+          "organizations",
+          "appearance"
         ],
         "title": "MeOut",
         "type": "object"
@@ -2248,6 +2309,16 @@
         ],
         "title": "ShareByEmailOut",
         "type": "object"
+      },
+      "Theme": {
+        "description": "Light or dark, or whatever the device is set to (`system`).",
+        "enum": [
+          "system",
+          "light",
+          "dark"
+        ],
+        "title": "Theme",
+        "type": "string"
       },
       "UserOut": {
         "properties": {
@@ -3932,6 +4003,48 @@
           }
         },
         "summary": "Get Me",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/appearance": {
+      "patch": {
+        "description": "Change the caller's theme and accent. Only they see it: no audit event, nothing live.",
+        "operationId": "change_appearance_api_me_appearance_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppearanceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Appearance",
         "tags": [
           "me"
         ]

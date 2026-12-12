@@ -37,9 +37,9 @@ export function AppLayout() {
   }, [navOpen, bare])
 
   return (
-    <div className="flex min-h-dvh flex-col bg-ink-50 text-ink-900">
+    <div className="flex min-h-dvh flex-col bg-canvas text-ink-900">
       {!bare && (
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-ink-200 bg-white px-2 sm:px-3">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-ink-200 bg-surface px-2 sm:px-3">
           {organization && (
             <button
               type="button"
@@ -72,7 +72,7 @@ export function AppLayout() {
                 type="button"
                 aria-label="Close navigation"
                 tabIndex={-1}
-                className="fixed inset-0 top-14 z-10 bg-ink-900/30 md:hidden"
+                className="fixed inset-0 top-14 z-10 bg-backdrop/70 md:hidden"
                 onClick={() => setNavOpen(false)}
               />
             )}

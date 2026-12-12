@@ -25,7 +25,7 @@ export function OrganizationPage() {
         {/* Not "New project": that is the button in the sidebar. */}
         <button
           type="button"
-          className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-card hover:bg-brand-700"
+          className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-on-fill shadow-card hover:bg-primary-hover"
           onClick={() => setCreating(true)}
         >
           Create a project
@@ -45,7 +45,7 @@ export function OrganizationPage() {
       {projects.data && projects.data.length > 0 && (
         <ul
           aria-label="Projects of this organization"
-          className="divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card"
+          className="divide-y divide-ink-200 rounded-xl border border-ink-200 bg-surface shadow-card"
         >
           {projects.data.map((project) => (
             <li key={project.id}>

@@ -35,6 +35,9 @@ This is a todolist app. Will be built in public.
 - Live updates: what someone else or an agent changes shows in every open tab without a reload
 - User interface, Oauth login (at least Google)
 - Installable on a phone's home screen (Android: Chrome menu, "Add to Home screen")
+- Dark mode and an accent colour (blue, violet, teal, green, orange or rose), each person's own
+  choice under "Appearance" in the user menu; it follows them to every device, and "System" follows
+  the device's own light or dark setting
 
 # Out of scope for v1
 

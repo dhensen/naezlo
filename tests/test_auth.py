@@ -70,8 +70,10 @@ async def test_me_returns_the_signed_in_user(client: AsyncClient) -> None:
 
     assert response.status_code == 200
     assert response.json() == signed_in
+    assert set(response.json()) == {"user", "organizations", "appearance"}
     assert set(response.json()["user"]) == {"id", "email", "name", "avatar_url"}
     assert set(response.json()["organizations"][0]) == {"id", "name", "slug", "role"}
+    assert response.json()["appearance"] == {"theme": "system", "accent": "blue"}
 
 
 async def test_me_is_401_when_signed_out(client: AsyncClient) -> None:

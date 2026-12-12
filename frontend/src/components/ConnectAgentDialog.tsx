@@ -48,7 +48,7 @@ function LimitChoice({
       <select
         id={id}
         aria-describedby={`${id}-hint`}
-        className="select rounded-lg border border-ink-300 bg-white px-2 py-1.5 text-sm"
+        className="select rounded-lg border border-ink-300 bg-surface px-2 py-1.5 text-sm"
         value={value?.projectId ?? ''}
         onChange={(event) => {
           const project = projects.data.find((candidate) => candidate.id === event.target.value)
@@ -75,11 +75,11 @@ function Code({ label, text }: { label: string; text: string }) {
     <div className="flex flex-col gap-1">
       <span className="text-xs font-medium text-ink-500">{label}</span>
       {/* One dark field with the copy button in it; a long command wraps instead of running out. */}
-      <div className="flex items-start gap-2 rounded-lg bg-ink-900 py-1.5 pr-1.5 pl-3">
+      <div className="flex items-start gap-2 rounded-lg bg-code py-1.5 pr-1.5 pl-3">
         <pre
           aria-label={label}
           tabIndex={0}
-          className="min-w-0 flex-1 py-1 text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-ink-100"
+          className="min-w-0 flex-1 py-1 text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-on-code"
         >
           <code>{text}</code>
         </pre>

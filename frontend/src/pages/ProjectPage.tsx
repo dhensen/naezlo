@@ -24,11 +24,11 @@ import { roleAtLeast, useDeleteProject, useProject, useProjectLists, useUpdatePr
 import type { TodoList } from '../projects/hooks'
 
 const HEADER_BUTTON =
-  'rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-50'
+  'rounded-lg border border-ink-300 bg-surface px-3 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-50'
 const PRIMARY_BUTTON =
-  'rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white shadow-card hover:bg-brand-700'
+  'rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-on-fill shadow-card hover:bg-primary-hover'
 const HEADER_DANGER_BUTTON =
-  'rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:border-red-300 hover:bg-red-50'
+  'rounded-lg border border-ink-300 bg-surface px-3 py-1.5 text-sm font-medium text-red-700 hover:border-red-300 hover:bg-red-50'
 
 const PROJECT_TABS = [
   { id: 'lists', label: 'Lists' },
@@ -199,7 +199,7 @@ function ListsSection({ project, organization }: { project: Project; organizatio
       {lists.data && lists.data.length > 0 && (
         <ul
           aria-labelledby="project-lists"
-          className="divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card"
+          className="divide-y divide-ink-200 rounded-xl border border-ink-200 bg-surface shadow-card"
         >
           {lists.data.map((list) => (
             <ListRow

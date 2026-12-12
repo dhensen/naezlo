@@ -21,7 +21,7 @@ const LOGIN_ERRORS: Record<string, string> = {
 const INPUT =
   'rounded-lg border border-ink-300 px-3 py-2 text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
 const BUTTON =
-  'rounded-lg bg-brand-600 px-4 py-2.5 text-center font-semibold text-white shadow-card hover:bg-brand-700 disabled:opacity-60'
+  'rounded-lg bg-primary px-4 py-2.5 text-center font-semibold text-on-fill shadow-card hover:bg-primary-hover disabled:opacity-60'
 
 function DevLoginForm() {
   const devLogin = useDevLogin()
@@ -97,8 +97,8 @@ export function LoginPage() {
     '/api/auth/google/login' + (next === null ? '' : `?next=${encodeURIComponent(next)}`)
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-ink-50 px-4 text-ink-900 sm:px-6">
-      <div className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-ink-200 bg-white p-6 text-center shadow-float sm:p-8">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 text-ink-900 sm:px-6">
+      <div className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-ink-200 bg-surface p-6 text-center shadow-float sm:p-8">
         <div className="flex flex-col items-center gap-1">
           {/* The heading below already says the name. */}
           <Logo className="mb-4 h-10" decorative />

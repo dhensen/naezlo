@@ -41,6 +41,7 @@ export function mockApi(routes: Record<string, Answer>) {
 export const ADA: Me = {
   user: { id: '0190a000-0000-7000-8000-000000000001', email: 'ada@example.com', name: 'Ada Lovelace', avatar_url: null },
   organizations: [],
+  appearance: { theme: 'system', accent: 'blue' },
 }
 
 export const ACME: Schemas['MyOrganizationOut'] = {

@@ -13,7 +13,7 @@ import type { AuthorizationRequest, ConsentAgent, ConsentAnswer } from '../oauth
 import { orgPath } from '../orgs/paths'
 
 const PRIMARY_BUTTON =
-  'rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60'
+  'rounded-lg bg-primary px-4 py-2 font-medium text-on-fill hover:bg-primary-hover disabled:opacity-60'
 const SECONDARY_BUTTON =
   'rounded-lg border border-ink-300 px-4 py-2 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-60'
 
@@ -61,8 +61,8 @@ export function ConsentPage() {
   const requestId = params.get('request')
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-ink-50 px-4 py-10 text-ink-900 sm:px-6">
-      <div className="flex w-full max-w-md flex-col gap-5 rounded-xl border border-ink-200 bg-white p-5 shadow-card sm:p-6">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-10 text-ink-900 sm:px-6">
+      <div className="flex w-full max-w-md flex-col gap-5 rounded-xl border border-ink-200 bg-surface p-5 shadow-card sm:p-6">
         {/* Every heading here says the name, or is about the application. */}
         <Logo className="h-8 self-start" decorative />
         {requestId === null || requestId === '' ? (

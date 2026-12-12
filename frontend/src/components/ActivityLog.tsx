@@ -8,7 +8,7 @@ import { ErrorMessage } from './ErrorMessage'
 import { ModeIcon } from './ModeBadge'
 
 const SELECT =
-  'select rounded-lg border border-ink-300 bg-white px-2 py-1.5 text-sm text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
+  'select rounded-lg border border-ink-300 bg-surface px-2 py-1.5 text-sm text-ink-900 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none'
 
 const ACTORS = [
   { value: '', label: 'Everyone' },
@@ -92,7 +92,7 @@ export function ActivityLog({ scope, listNames }: ActivityLogProps) {
         </p>
       )}
       {events && events.length > 0 && (
-        <ol aria-label="Activity, newest first" className="divide-y divide-ink-200 rounded-xl border border-ink-200 bg-white shadow-card">
+        <ol aria-label="Activity, newest first" className="divide-y divide-ink-200 rounded-xl border border-ink-200 bg-surface shadow-card">
           {events.map((event) => (
             <EventRow key={event.id} event={event} context={context} />
           ))}
@@ -102,7 +102,7 @@ export function ActivityLog({ scope, listNames }: ActivityLogProps) {
         <button
           type="button"
           disabled={activity.isFetchingNextPage}
-          className="self-center rounded-lg border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:text-ink-400"
+          className="self-center rounded-lg border border-ink-300 bg-surface px-3 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:text-ink-400"
           onClick={() => void activity.fetchNextPage()}
         >
           {activity.isFetchingNextPage ? 'Loading…' : 'Load more'}
@@ -123,8 +123,8 @@ function EventRow({ event, context }: { event: AuditEvent; context: DescribeCont
       <span
         title={agent ? 'AI agent' : 'Person'}
         data-actor-kind={event.actor.kind}
-        className={`mt-0.5 inline-flex size-6 shrink-0 items-center justify-center text-white ${
-          agent ? 'rounded-md bg-brand-600' : 'rounded-full bg-ink-800'
+        className={`mt-0.5 inline-flex size-6 shrink-0 items-center justify-center text-on-fill ${
+          agent ? 'rounded-md bg-agent' : 'rounded-full bg-person'
         }`}
       >
         <ModeIcon mode={agent ? 'ai_only' : 'human_only'} />

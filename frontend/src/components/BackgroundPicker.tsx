@@ -186,7 +186,7 @@ function Preview({ value, plainOptions }: { value: PickerValue; plainOptions: re
       }`}
       style={style}
     >
-      <span className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-ink-800 shadow-card">
+      <span className="rounded-lg bg-surface px-3 py-1.5 text-sm font-medium text-ink-800 shadow-card">
         {caption}
       </span>
     </div>

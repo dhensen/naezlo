@@ -44,8 +44,8 @@ export function CopyButton({ text, label, embedded = false, caption, title }: Co
       title={title}
       className={
         embedded
-          ? 'min-h-9 shrink-0 rounded-md bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 focus-visible:outline-white sm:min-h-7'
-          : 'shrink-0 rounded-lg border border-ink-300 bg-white px-2.5 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50 sm:py-1'
+          ? 'min-h-9 shrink-0 rounded-md bg-on-code/10 px-2.5 text-xs font-semibold text-on-code hover:bg-on-code/20 focus-visible:outline-on-code sm:min-h-7'
+          : 'shrink-0 rounded-lg border border-ink-300 bg-surface px-2.5 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50 sm:py-1'
       }
       onClick={copy}
     >
