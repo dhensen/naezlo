@@ -181,6 +181,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Comment Route
+         * @description Delete a comment: its author or an admin of the list (403 for anyone else who can read
+         *     the list).
+         */
+        delete: operations["delete_comment_route_api_comments__comment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/config": {
         parameters: {
             query?: never;
@@ -237,6 +258,27 @@ export interface paths {
          * @description Take the assignee off the item.
          */
         delete: operations["unassign_item_route_api_items__item_id__assignee_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Comments Route
+         * @description The comments of the item, oldest first.
+         */
+        get: operations["list_comments_route_api_items__item_id__comments_get"];
+        put?: never;
+        /** Add Comment Route */
+        post: operations["add_comment_route_api_items__item_id__comments_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -881,7 +923,8 @@ export interface components {
         ActionGroup: "items" | "lists" | "sharing";
         /**
          * ActorOut
-         * @description Who did something: a user or an agent.
+         * @description Who did something: a user or an agent, with their name as it is now ("Removed user" /
+         *     "Removed agent" once they are gone).
          */
         ActorOut: {
             /**
@@ -890,6 +933,8 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["PrincipalKind"];
+            /** Name */
+            name: string;
         };
         /** AgentIn */
         AgentIn: {
@@ -1044,6 +1089,52 @@ export interface components {
             redirect_host: string;
             /** Scope */
             scope: string;
+        };
+        /**
+         * CommentAuthorOut
+         * @description Who wrote a comment: their name as it is now, or as it was when they wrote it once they
+         *     are gone.
+         */
+        CommentAuthorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["PrincipalKind"];
+            /** Name */
+            name: string;
+        };
+        /** CommentIn */
+        CommentIn: {
+            /** Text */
+            text: string;
+        };
+        /** CommentOut */
+        CommentOut: {
+            author: components["schemas"]["CommentAuthorOut"];
+            /**
+             * Can Delete
+             * @description Whether the caller may delete the comment
+             */
+            can_delete: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Text */
+            text: string;
         };
         /** ConfigOut */
         ConfigOut: {
@@ -1214,6 +1305,8 @@ export interface components {
         /** ItemOut */
         ItemOut: {
             assignee: components["schemas"]["AssigneeOut"] | null;
+            /** Comment Count */
+            comment_count: number;
             /** Completed At */
             completed_at: string | null;
             completed_by: components["schemas"]["ActorOut"] | null;
@@ -1267,7 +1360,7 @@ export interface components {
          * @description What a principal wants to do with a list. `ListAccess` decides whether they may.
          * @enum {string}
          */
-        ListAction: "read" | "change_items" | "edit_list" | "administer";
+        ListAction: "read" | "change_items" | "comment" | "edit_list" | "administer";
         /**
          * ListDisplay
          * @description How a list's page shows its items: the usual way, set for easy reading (dyslexia),
@@ -1826,6 +1919,35 @@ export interface operations {
             };
         };
     };
+    delete_comment_route_api_comments__comment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_config_api_config_get: {
         parameters: {
             query?: never;
@@ -1994,6 +2116,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_comments_route_api_items__item_id__comments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_comment_route_api_items__item_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"];
                 };
             };
             /** @description Validation Error */

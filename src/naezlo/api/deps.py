@@ -7,7 +7,8 @@ all built with `require_project_role(...)` on the permission service (`naezlo.pe
 List-scoped routes (`/lists/{list_id}...`) take `ctx: ListContextDep`, `ListItemEditorContextDep`,
 `ListEditorContextDep` or `ListAdminContextDep`, built with `require_list_action(...)`. Item-scoped
 routes (`/items/{item_id}...`) take `ctx: ItemContextDep` or `ItemEditorContextDep`, built with
-`require_item_action(...)`. Both ask `list_access` of the permission service, which combines the
+`require_item_action(...)` (`ItemCommenterContextDep` to comment); `/comments/{comment_id}` takes
+`ctx: CommentContextDep`. They ask `list_access` of the permission service, which combines the
 caller's role on the list with the list mode. The list index of
 a project takes `ctx: ProjectListsContextDep`, which also lets in a caller who can only see some
 of its lists.
@@ -19,12 +20,14 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from naezlo.auth import CurrentUser
 from naezlo.db import SessionDep
 from naezlo.errors import ForbiddenError, NotFoundError
 from naezlo.models import (
     Item,
+    ItemComment,
     Membership,
     MembershipRole,
     Organization,
@@ -262,22 +265,28 @@ class ItemContext:
         return Principal.for_user(self.user, self.project.organization_id)
 
 
-async def item_context(item_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> ItemContext:
-    """Resolve `{item_id}` for the signed-in user; 404 when its list does not exist for them."""
-    item = await session.get(Item, item_id)
+async def _resolve_item(session: AsyncSession, user: User, item: Item | None) -> ItemContext | None:
+    """The item with its list, project and the user's access; None when its list does not
+    exist for them."""
     todo_list = None if item is None else await session.get(TodoList, item.list_id)
     project = None if todo_list is None else await session.get(Project, todo_list.project_id)
-    access = (
-        None
-        if todo_list is None or project is None
-        else await list_access(
-            session, Principal.for_user(user, project.organization_id), todo_list, project
-        )
+    if item is None or todo_list is None or project is None:
+        return None
+    access = await list_access(
+        session, Principal.for_user(user, project.organization_id), todo_list, project
     )
-    if item is None or todo_list is None or project is None or access is None:
+    if access is None:
+        return None
+    return ItemContext(item=item, todo_list=todo_list, project=project, access=access, user=user)
+
+
+async def item_context(item_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> ItemContext:
+    """Resolve `{item_id}` for the signed-in user; 404 when its list does not exist for them."""
+    ctx = await _resolve_item(session, user, await session.get(Item, item_id))
+    if ctx is None:
         # Same answer for "does not exist" and "not yours": don't reveal which ids exist.
         raise NotFoundError("Item not found")
-    return ItemContext(item=item, todo_list=todo_list, project=project, access=access, user=user)
+    return ctx
 
 
 def require_item_action(action: ListAction) -> Callable[..., Awaitable[ItemContext]]:
@@ -302,3 +311,32 @@ def require_item_action(action: ListAction) -> Callable[..., Awaitable[ItemConte
 ItemContextDep = Annotated[ItemContext, Depends(require_item_action(ListAction.READ))]
 # Change, move or delete the item: editor, and not a person in an AI-only list.
 ItemEditorContextDep = Annotated[ItemContext, Depends(require_item_action(ListAction.CHANGE_ITEMS))]
+# Comment on the item: editor, and not a person in an AI-only list (`ListAction.COMMENT`).
+ItemCommenterContextDep = Annotated[ItemContext, Depends(require_item_action(ListAction.COMMENT))]
+
+
+@dataclass(frozen=True)
+class CommentContext:
+    """The comment in the path, with its item's context. Whether the caller may delete the
+    comment is the comment service's rule (`may_delete_comment`)."""
+
+    comment: ItemComment
+    item: ItemContext
+
+
+async def comment_context(
+    comment_id: uuid.UUID, user: CurrentUser, session: SessionDep
+) -> CommentContext:
+    """Resolve `{comment_id}` for the signed-in user; 404 when they cannot read its list."""
+    comment = await session.get(ItemComment, comment_id)
+    ctx = (
+        None
+        if comment is None
+        else await _resolve_item(session, user, await session.get(Item, comment.item_id))
+    )
+    if comment is None or ctx is None:
+        raise NotFoundError("Comment not found")
+    return CommentContext(comment=comment, item=ctx)
+
+
+CommentContextDep = Annotated[CommentContext, Depends(comment_context)]

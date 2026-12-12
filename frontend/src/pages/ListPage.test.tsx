@@ -28,7 +28,7 @@ const EGGS = item(BACKLOG, 'i3', 'Boil eggs', { position: 3 })
 const TEA = item(BACKLOG, 'i4', 'Make tea', {
   position: 4,
   status: 'done',
-  completed_by: { kind: 'user', id: ADA_IN_ORGS.user.id },
+  completed_by: ME,
   completed_at: '2026-11-02T10:00:00Z',
 })
 
@@ -40,6 +40,8 @@ function routes(list: Schemas['ListOut'] = BACKLOG, items: Item[] = [MILK, BREAD
     [`GET /api/lists/${list.id}`]: json(list),
     [`GET /api/lists/${list.id}/items`]: json(items),
     [`GET /api/lists/${list.id}/assignees`]: json([ME, GRACE_ASSIGNEE, CLAUDE]),
+    // No comments, for every item whose details are opened.
+    ...Object.fromEntries(items.map((one) => [`GET /api/items/${one.id}/comments`, json([])])),
   }
 }
 
@@ -133,7 +135,7 @@ test('the checkbox completes an item and reopens it', async () => {
     json({
       ...MILK,
       status: body.status,
-      completed_by: body.status === 'done' ? { kind: 'user', id: ADA_IN_ORGS.user.id } : null,
+      completed_by: body.status === 'done' ? ME : null,
       completed_at: body.status === 'done' ? '2026-11-03T10:00:00Z' : null,
     }),
   )
@@ -186,7 +188,7 @@ test('notes are edited in an area that opens under the item', async () => {
   mockApi({ ...routes(), [`PATCH /api/items/${BREAD.id}`]: patch.route })
   renderApp(PAGE)
 
-  const toggle = await screen.findByRole('button', { name: 'Notes of Bake bread' })
+  const toggle = await screen.findByRole('button', { name: 'Details of Bake bread' })
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
   expect(screen.queryByRole('textbox', { name: 'Notes of Bake bread' })).not.toBeInTheDocument()
   await userEvent.click(toggle)
@@ -304,10 +306,10 @@ test('a viewer sees the list read-only', async () => {
   expect(screen.queryByRole('button', { name: /^(Move|Delete|Edit title)/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
 
-  // Notes can be read where there are any.
-  expect(screen.queryByRole('button', { name: 'Notes of Buy milk' })).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Notes of Bake bread' }))
+  // The details can be read: the notes, who added the item, the comments; no field to comment.
+  await userEvent.click(screen.getByRole('button', { name: 'Details of Bake bread' }))
   expect(screen.getByText('Sourdough.')).toBeInTheDocument()
+  expect(await screen.findByText('No comments yet.')).toBeInTheDocument()
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 })
 
@@ -329,10 +331,10 @@ test('items that an agent added or completed carry a marker', async () => {
   mockApi(
     routes(BACKLOG, [
       MILK,
-      item(BACKLOG, 'i2', 'Write report', { position: 2, created_by: AGENT }),
-      { ...TEA, position: 3, completed_by: AGENT },
+      item(BACKLOG, 'i2', 'Write report', { position: 2, created_by: CLAUDE }),
+      { ...TEA, position: 3, completed_by: CLAUDE },
       // Reopened: who completed it before does not matter any more.
-      item(BACKLOG, 'i5', 'Plan trip', { position: 4, created_by: AGENT, status: 'done', completed_by: AGENT }),
+      item(BACKLOG, 'i5', 'Plan trip', { position: 4, created_by: CLAUDE, status: 'done', completed_by: CLAUDE }),
     ]),
   )
   renderApp(PAGE)

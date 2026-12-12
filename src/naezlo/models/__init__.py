@@ -8,6 +8,7 @@ from naezlo.models.agent import Agent
 from naezlo.models.audit_event import AuditAction, AuditEvent
 from naezlo.models.invitation import Invitation, InvitationRole
 from naezlo.models.item import Item, ItemStatus
+from naezlo.models.item_comment import ItemComment
 from naezlo.models.list_display import ListDisplay, ListDisplayChoice
 from naezlo.models.list_grant import ListGrant, ListRole
 from naezlo.models.oauth import (
@@ -30,6 +31,7 @@ __all__ = [
     "Invitation",
     "InvitationRole",
     "Item",
+    "ItemComment",
     "ItemStatus",
     "ListDisplay",
     "ListDisplayChoice",

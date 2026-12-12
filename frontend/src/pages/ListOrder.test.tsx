@@ -21,7 +21,7 @@ function done(id: string, title: string, position: number, completedAt: string):
   return item(INBOX, id, title, {
     position,
     status: 'done',
-    completed_by: { kind: 'user', id: ADA_IN_ORGS.user.id },
+    completed_by: { kind: 'user', id: ADA_IN_ORGS.user.id, name: ADA_IN_ORGS.user.name },
     completed_at: completedAt,
   })
 }

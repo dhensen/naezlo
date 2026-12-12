@@ -31,6 +31,8 @@ class AuditAction(enum.StrEnum):
     ITEM_DELETED = "item.deleted"
     ITEM_ASSIGNED = "item.assigned"
     ITEM_UNASSIGNED = "item.unassigned"
+    ITEM_COMMENTED = "item.commented"
+    ITEM_COMMENT_DELETED = "item.comment_deleted"
     PROJECT_GRANT_SET = "project_grant.set"
     PROJECT_GRANT_REVOKED = "project_grant.revoked"
     LIST_GRANT_SET = "list_grant.set"

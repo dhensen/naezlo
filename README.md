@@ -19,6 +19,8 @@ This is a todolist app. Will be built in public.
   assignee completes an item and a person and an agent never do the same work
 - Choose per list whether new items go at the bottom or at the top (also those agents add)
 - Done items are listed with the last one completed first
+- Comments on items: progress, questions and decisions by people and agents, next to the
+  notes that describe the task; every item shows who added it (and who completed it) and when
 - Easy MCP setup with instructions for claude, codex
 - An MCP connection can be limited to one project or one list by its address
 - Auditlog per project, per list
@@ -154,6 +156,9 @@ A connection can be limited to one project or one list by its address, with the 
 id>` only that list (the ids are in the page addresses, `/o/<org>/p/<project id>` and
 `/o/<org>/l/<list id>`). The "Connect" panel offers the project address under "Limit to". A limit
 only narrows what the agent sees in that tool; what it may do is still what is shared with it.
+The agent then has tools to read projects, lists and items (`get_item` gives one item with its full
+notes and its comments), to add, change, complete, move and delete items, and to comment on them. Everything it does is in the "Activity" tab of the list and of the project, which
+their admins can open.
 
 # Configuring invitation emails
 

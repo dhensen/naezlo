@@ -135,7 +135,7 @@ async def set_mode(client: AsyncClient, world: World, mode: ListMode) -> None:
 # --- The permission service: every mode for both kinds of principal ---
 
 VIEW = {ListAction.READ}
-EDIT = {ListAction.READ, ListAction.CHANGE_ITEMS, ListAction.EDIT_LIST}
+EDIT = {ListAction.READ, ListAction.CHANGE_ITEMS, ListAction.COMMENT, ListAction.EDIT_LIST}
 
 
 @pytest.mark.parametrize(
@@ -484,8 +484,8 @@ async def test_people_work_by_their_role_in_human_only_and_mixed_lists(
 # --- What the API tells the UI: the caller's role and allowed actions on each list ---
 
 READ_ONLY = ["read"]
-EDITOR_ACTIONS = ["read", "change_items", "edit_list"]
-EVERYTHING = ["read", "change_items", "edit_list", "administer"]
+EDITOR_ACTIONS = ["read", "change_items", "comment", "edit_list"]
+EVERYTHING = ["read", "change_items", "comment", "edit_list", "administer"]
 
 
 @pytest.mark.parametrize(

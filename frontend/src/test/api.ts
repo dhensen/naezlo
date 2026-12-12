@@ -103,7 +103,7 @@ export function todoList(
     position: 1,
     open_item_count: 0,
     role: 'admin',
-    actions: ['read', 'change_items', 'edit_list', 'administer'],
+    actions: ['read', 'change_items', 'comment', 'edit_list', 'administer'],
     created_by: ADA.user.id,
     created_at: '2026-11-01T10:00:00Z',
     updated_at: '2026-11-01T10:00:00Z',
@@ -125,12 +125,31 @@ export function item(
     notes: null,
     status: 'open',
     position: 1,
-    created_by: { kind: 'user', id: ADA.user.id },
+    created_by: { kind: 'user', id: ADA.user.id, name: ADA.user.name },
     completed_by: null,
     completed_at: null,
     assignee: null,
+    comment_count: 0,
     created_at: '2026-11-01T10:00:00Z',
     updated_at: '2026-11-01T10:00:00Z',
+    ...overrides,
+  }
+}
+
+/** A comment as the API returns it: by Ada, who may delete it. */
+export function comment(
+  on: Schemas['ItemOut'],
+  id: string,
+  text: string,
+  overrides: Partial<Schemas['CommentOut']> = {},
+): Schemas['CommentOut'] {
+  return {
+    id,
+    item_id: on.id,
+    author: { kind: 'user', id: ADA.user.id, name: ADA.user.name },
+    text,
+    created_at: '2026-11-02T09:30:00Z',
+    can_delete: true,
     ...overrides,
   }
 }

@@ -263,6 +263,93 @@ async def test_item_events(client: AsyncClient, db_session: AsyncSession) -> Non
     ]
 
 
+async def test_comment_events(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    org_id, project_id, list_id, url = await ada_list(client)
+    user = await ada(db_session)
+    item = await create(client, url, "Write copy")
+    item_id = uuid.UUID(item["id"])
+    comments_url = f"/api/items/{item['id']}/comments"
+
+    response = await client.post(comments_url, json={"text": "Draft is in the shared folder."})
+    assert response.status_code == 201, response.text
+    short = response.json()
+    commented = await last_event(db_session)
+    assert_by_ada(commented, user, org_id)
+    assert commented.action == "item.commented"
+    assert (commented.target_kind, commented.target_id) == ("item", item_id)
+    assert (commented.project_id, commented.list_id) == (
+        uuid.UUID(project_id),
+        uuid.UUID(list_id),
+    )
+    assert commented.details == {
+        "title": "Write copy",
+        "comment_id": short["id"],
+        "excerpt": "Draft is in the shared folder.",
+    }
+
+    # A long comment: the event keeps an excerpt, cut at a word, not the whole text.
+    long_text = "word " * 100
+    response = await client.post(comments_url, json={"text": long_text})
+    assert response.status_code == 201, response.text
+    long = response.json()
+    excerpt = (await last_event(db_session)).details["excerpt"]
+    assert excerpt == ("word " * 28).strip() + "…"
+    assert len(excerpt) <= 141
+
+    # Deleted by an admin (Ada) after Grace, an editor, wrote it: the event names the author,
+    # and the comment's own event no longer has its text.
+    await join(db_session, other_client, org_id, project_id, ProjectRole.EDITOR)
+    response = await other_client.post(comments_url, json={"text": "password: hunter2"})
+    assert response.status_code == 201, response.text
+    secret = response.json()
+    assert (await client.delete(f"/api/comments/{secret['id']}")).status_code == 204
+    deleted = await last_event(db_session)
+    assert_by_ada(deleted, user, org_id)
+    assert deleted.action == "item.comment_deleted"
+    assert (deleted.target_kind, deleted.target_id) == ("item", item_id)
+    assert deleted.details == {
+        "title": "Write copy",
+        "comment_id": secret["id"],
+        "author": {"kind": "user", "id": secret["author"]["id"], "name": "Grace"},
+    }
+    events = await all_events(db_session)
+    by_comment = {
+        event.details.get("comment_id"): event
+        for event in events
+        if event.action == "item.commented"
+    }
+    assert by_comment[secret["id"]].details == {"title": "Write copy", "comment_id": secret["id"]}
+    assert "hunter2" not in str([event.details for event in events])
+    # The other comments' events keep their excerpts.
+    assert by_comment[short["id"]].details["excerpt"] == "Draft is in the shared folder."
+    assert by_comment[long["id"]].details["excerpt"] == excerpt
+    assert (await actions(db_session))[-4:] == [
+        "item.commented",
+        "item.commented",
+        "item.commented",
+        "item.comment_deleted",
+    ]
+
+
+async def test_a_refused_delete_records_nothing(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    org_id, project_id, _, url = await ada_list(client)
+    item = await create(client, url)
+    response = await client.post(f"/api/items/{item['id']}/comments", json={"text": "Mine"})
+    assert response.status_code == 201, response.text
+    await join(db_session, other_client, org_id, project_id, ProjectRole.EDITOR)
+    before = await actions(db_session)
+
+    response = await other_client.delete(f"/api/comments/{response.json()['id']}")
+
+    assert response.status_code == 403
+    assert await actions(db_session) == before
+    assert "excerpt" in (await last_event(db_session)).details
+
+
 async def test_one_patch_that_edits_and_completes_records_both(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:

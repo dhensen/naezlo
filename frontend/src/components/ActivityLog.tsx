@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { describeEvent, eventChanges } from '../audit/describe'
+import { describeEvent, eventChanges, eventExcerpt } from '../audit/describe'
 import type { DescribeContext } from '../audit/describe'
 import { useActivity } from '../audit/hooks'
 import type { ActionGroup, ActivityFilters, ActivityScope, AuditEvent } from '../audit/hooks'
@@ -115,6 +115,7 @@ export function ActivityLog({ scope, listNames }: ActivityLogProps) {
 function EventRow({ event, context }: { event: AuditEvent; context: DescribeContext }) {
   const agent = event.actor.kind === 'agent'
   const changes = eventChanges(event)
+  const excerpt = eventExcerpt(event)
   const time = new Date(event.created_at)
 
   return (
@@ -133,6 +134,11 @@ function EventRow({ event, context }: { event: AuditEvent; context: DescribeCont
         <p className="break-words text-ink-900">
           <span className="font-semibold">{event.actor.name}</span> {describeEvent(event, context)}
         </p>
+        {excerpt !== null && (
+          <blockquote className="border-l-2 border-ink-200 pl-2 text-sm whitespace-pre-line text-ink-600 wrap-anywhere">
+            {excerpt}
+          </blockquote>
+        )}
         {changes.length > 0 && (
           <dl className="flex flex-col gap-0.5 text-sm text-ink-600">
             {changes.map((change) => (

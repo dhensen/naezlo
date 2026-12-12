@@ -251,3 +251,18 @@ test('a project editor has no Activity tab', async () => {
   expect(await screen.findByRole('list', { name: 'Lists' })).toBeInTheDocument()
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
 })
+
+test('a comment shows its excerpt under the sentence', async () => {
+  const commented = auditEvent(
+    BACKLOG,
+    'item.commented',
+    { title: 'Write tests', comment_id: 'c1', excerpt: 'Half of them pass.' },
+    { actor: CLAUDE_ACTOR },
+  )
+  mockApi(routes(BACKLOG, WEBSITE, page([commented])))
+  renderApp(`${LIST_PAGE}?tab=activity`)
+
+  const [row] = await rows()
+  expect(sentences([row])).toEqual(['Claude commented on "Write tests"'])
+  expect(row.querySelector('blockquote')).toHaveTextContent('Half of them pass.')
+})

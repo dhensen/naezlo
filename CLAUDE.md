@@ -437,7 +437,7 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - A row button has the visible text "Edit" and `aria-label="Edit <name>"`; in Playwright the page's
   own "Edit" button then needs `{ name: 'Edit', exact: true }`.
 - Items in the UI: the list page is `/o/:orgSlug/l/:listId` (`listPath(slug, id)`, `src/pages/ListPage.tsx`),
-  hooks in `src/items/hooks.ts` (`useItems`, `itemsKey`, `useChangeItems(list, userId, onError)`) and
+  hooks in `src/items/hooks.ts` (`useItems`, `itemsKey`, `useChangeItems(list, user, onError)` with `user` `{id, name}`) and
   `useList` / `listKey` in `src/lists/hooks.ts`. Every item change is an `ItemChange` (`add | update |
   move | delete`, `addItem(listId, title)`) and goes through `useChangeItems`: optimistic with
   `applyItemChange` (pure and idempotent; extend it for a new kind of change), rolled back on an
@@ -573,3 +573,23 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - The sidebar (`Sidebar.tsx`) is a column as high as the window below the top bar from `md` up; only the
   projects tree scrolls (the `div` under the "Projects" heading row), the "Organization" nav stays at the bottom.
   Something new in the sidebar goes either in that tree or in a `shrink-0` part around it.
+- Comments: model `ItemComment` (`models/item_comment.py`, append-only), `services/comments.py`
+  (`CommentText`, `list_comments`, `count_comments`, `add_comment`, `may_delete_comment`,
+  `delete_comment`, which also takes the excerpt out of the comment's `item.commented` event), routes in
+  `api/comments.py` (`item_router` under `/items/{id}/comments`, `router` for `DELETE /comments/{id}`
+  with `ctx: CommentContextDep`). Adding needs `ListAction.COMMENT` (`ItemCommenterContextDep`); its rule
+  is in `ListAccess.denial` next to `CHANGE_ITEMS`. Tests: `tests/test_comments.py`.
+- Names of actors (who created, completed, wrote): `actor_names(session, [(kind, id), ...])` and
+  `actor_name(names, kind, id, fallback)` (`services/actors.py`, "Removed user" / "Removed agent" when
+  gone). Items go out through `items_out(session, todo_list, project, items)` (`api/items.py`), which
+  adds the names, the assignee and `comment_count` for a whole list at once.
+- `shorten(text, limit)` (`services/items.py`) cuts a text at a word with "…": the audit excerpt of a
+  comment (140) and the notes preview of `get_list` (200). MCP: `get_item`, `add_comment`,
+  `complete_item(item_id, comment?)` (completes first, then comments); tests in
+  `tests/test_mcp_read_tools.py` / `tests/test_mcp_write_tools.py`.
+- Comments in the UI: `ItemHistory` and `ItemComments` (`components/ItemDetails.tsx`) in the row's details
+  ("Details of <title>"), hooks in `src/comments/hooks.ts` (`useComments`, `commentsKey(item)` under
+  `['lists', <id>, ...]`, `useAddComment`, `useDeleteComment`, which also update the item's
+  `comment_count`). Comments are `<article>`s named "Comment by <name>"; the row's count is
+  `role="img"` named "3 comments". Vitest fixture `comment(item, id, text, overrides)`; a test that opens
+  an item's details mocks `GET /api/items/<id>/comments`. Browser spec: `frontend/e2e/comments.spec.ts`.

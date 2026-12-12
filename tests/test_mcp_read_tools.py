@@ -1,4 +1,4 @@
-"""The MCP read tools: list_projects, list_lists and get_list."""
+"""The MCP read tools: list_projects, list_lists, get_list and get_item."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -14,7 +14,7 @@ from naezlo.models import Item, ListRole
 from tests.helpers import sign_in
 from tests.test_mcp import agent_token, grant_agent, make_list, mcp_client
 
-READ_TOOLS = ("list_projects", "list_lists", "get_list")
+READ_TOOLS = ("list_projects", "list_lists", "get_list", "get_item")
 
 
 async def call(mcp: Client, tool: str, **arguments: Any) -> dict[str, Any]:
@@ -94,6 +94,8 @@ async def test_every_read_tool_explains_itself(app: FastAPI, client: AsyncClient
     }
     assert get_list["properties"]["include_done"]["type"] == "boolean"
     assert get_list["properties"]["include_done"]["default"] is False
+    assert "get_item" in (tools["get_list"].description or "")
+    assert tools["get_item"].input_schema["required"] == ["item_id"]
 
 
 async def test_list_projects_gives_the_projects_with_a_list_the_agent_sees(
@@ -326,6 +328,8 @@ async def test_get_list_gives_the_list_and_its_items_in_position_order(
         (bread, "Bread", "done", 3),
     ]
     assert [item["notes"] for item in items] == [None, "Two litres", None]
+    assert [item["notes_truncated"] for item in items] == [False, False, False]
+    assert [item["comment_count"] for item in items] == [0, 0, 0]
     assert [item["completed_at"] is not None for item in items] == [False, False, True]
     assert all(item["created_at"] and item["updated_at"] for item in items)
     assert open_only == explicit == {**everything, "items": items[:2]}
@@ -424,3 +428,43 @@ async def test_get_list_gives_the_done_items_after_the_open_ones_newest_first(
 
     assert [item["id"] for item in everything["items"]] == [dishes, bins, late, middle, early]
     assert [item["id"] for item in open_only["items"]] == [dishes, bins]
+
+
+async def test_get_item_gives_the_whole_item_with_its_comments(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    authorized, token = await agent_token(client)
+    list_id = await make_list(client, authorized.org_id, "Website", "mixed")
+    await grant_agent(db_session, list_id, authorized.agent["id"], ListRole.VIEWER)
+    item_id = await add_item(client, list_id, "Write copy", done=True)
+    notes = "Home page and about page. " * 20
+    noted = await client.patch(f"/api/items/{item_id}", json={"notes": notes})
+    assert noted.status_code == 200, noted.text
+    for text in ("First draft is up.", "Approved."):
+        response = await client.post(f"/api/items/{item_id}/comments", json={"text": text})
+        assert response.status_code == 201, response.text
+
+    async with mcp_client(app, token) as mcp:
+        item = await call(mcp, "get_item", item_id=item_id)
+        listed = await call(mcp, "get_list", list_id=list_id, include_done=True)
+
+    ada = {"kind": "user", "name": "Ada"}
+    assert item["id"] == item_id
+    assert item["list_id"] == list_id
+    assert item["notes"] == notes.strip()
+    assert item["status"] == "done"
+    assert item["created_by"] == ada
+    assert item["completed_by"] == ada
+    assert item["created_at"]
+    assert [(c["author"], c["text"]) for c in item["comments"]] == [
+        (ada, "First draft is up."),
+        (ada, "Approved."),
+    ]
+    assert all(c["id"] and c["created_at"] for c in item["comments"])
+    # get_list: the start of the notes, cut at a word, and the number of comments.
+    [short] = listed["items"]
+    assert short["notes_truncated"] is True
+    assert short["notes"].endswith("…")
+    assert len(short["notes"]) <= 201
+    assert notes.startswith(short["notes"].removesuffix("…"))
+    assert short["comment_count"] == 2

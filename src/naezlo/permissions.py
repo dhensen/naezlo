@@ -200,6 +200,8 @@ class ListAction(enum.Enum):
     READ = "read"
     # Create, edit, complete, reopen, move or delete items.
     CHANGE_ITEMS = "change_items"
+    # Add comments to items. For now the same rule as CHANGE_ITEMS.
+    COMMENT = "comment"
     # Change the list's name, description or mode.
     EDIT_LIST = "edit_list"
     # Manage the list's grants, delete the list.
@@ -209,6 +211,7 @@ class ListAction(enum.Enum):
 _MINIMUM_ROLE = {
     ListAction.READ: ProjectRole.VIEWER,
     ListAction.CHANGE_ITEMS: ProjectRole.EDITOR,
+    ListAction.COMMENT: ProjectRole.EDITOR,
     ListAction.EDIT_LIST: ProjectRole.EDITOR,
     ListAction.ADMINISTER: ProjectRole.ADMIN,
 }
@@ -237,7 +240,7 @@ class ListAccess:
         if not role_at_least(self.role, minimum):
             return ForbiddenError(f"This needs the {minimum.value} role on the list")
         if self.mode is ListMode.AI_ONLY and self.kind is PrincipalKind.USER:
-            if action is ListAction.CHANGE_ITEMS:
+            if action in (ListAction.CHANGE_ITEMS, ListAction.COMMENT):
                 return AppError(
                     403, LIST_AI_ONLY, "This list is AI-only: people can read its items only"
                 )

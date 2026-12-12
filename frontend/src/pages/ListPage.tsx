@@ -9,6 +9,7 @@ import { Avatar } from '../components/Avatar'
 import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { FocusItem } from '../components/FocusItem'
+import { ItemComments, ItemHistory } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
@@ -345,7 +346,8 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
   const me = useMe()
   const [error, setError] = useState<unknown>(null)
   const userId = me.data?.user.id ?? ''
-  const change = useChangeItems(list, userId, setError)
+  const change = useChangeItems(list, { id: userId, name: me.data?.user.name ?? '' }, setError)
+  const canComment = listAllows(list, 'comment')
   // Who an item can be given to; only someone who changes items needs to know.
   const assignees = useAssignees(list.id, canChange)
   const assignment: Assignment = {
@@ -538,6 +540,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
                   key={item.id}
                   item={item}
                   canChange={canChange}
+                  canComment={canComment}
                   assignment={assignment}
                   onChange={apply}
                   onMove={(direction) => move(item, direction)}
@@ -573,7 +576,14 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
               {doneShown && (
                 <ul id={doneListId} aria-label="Done items" className={ITEM_LIST}>
                   {done.map((item) => (
-                    <ItemRow key={item.id} item={item} canChange={canChange} assignment={assignment} onChange={apply} />
+                    <ItemRow
+                      key={item.id}
+                      item={item}
+                      canChange={canChange}
+                      canComment={canComment}
+                      assignment={assignment}
+                      onChange={apply}
+                    />
                   ))}
                 </ul>
               )}
@@ -599,6 +609,8 @@ interface Assignment {
 interface ItemRowProps {
   item: Item
   canChange: boolean
+  /** Whether the user may add a comment to the item. */
+  canComment: boolean
   assignment: Assignment
   onChange: (change: ItemChange) => void
   /** Left out for a done item: only open items have an order to work through. */
@@ -610,12 +622,14 @@ interface ItemRowProps {
 function ItemRow({
   item,
   canChange,
+  canComment,
   assignment,
   onChange,
   onMove,
   canMoveUp = false,
   canMoveDown = false,
 }: ItemRowProps) {
+  // The item's details under the row: its notes, who added (and completed) it, its comments.
   const [notesShown, setNotesShown] = useState(false)
   const [confirming, setConfirming] = useState(false)
   // At phone width moving and deleting wait behind "More"; wider screens always show them.
@@ -691,13 +705,34 @@ function ItemRow({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-0.5 sm:col-start-2 sm:row-start-1">
-              {(canChange || item.notes !== null) && (
+              {item.comment_count > 0 && (
+                <span
+                  role="img"
+                  aria-label={item.comment_count === 1 ? '1 comment' : `${item.comment_count} comments`}
+                  title={item.comment_count === 1 ? '1 comment' : `${item.comment_count} comments`}
+                  className="inline-flex items-center gap-0.5 px-1 text-xs font-medium text-ink-500 tabular-nums"
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="size-3.5"
+                  >
+                    <path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z" />
+                  </svg>
+                  {item.comment_count}
+                </span>
+              )}
+              {!waiting && (
                 <button
                   type="button"
-                  aria-label={`Notes of ${item.title}`}
+                  aria-label={`Details of ${item.title}`}
                   aria-expanded={notesShown}
                   aria-controls={notesId}
-                  title="Notes"
+                  title="Notes and comments"
                   className={`relative ${SMALL_BUTTON} ${notesShown ? 'bg-ink-100 text-ink-900 sm:text-ink-900' : ''}`}
                   onClick={() => setNotesShown(!notesShown)}
                 >
@@ -778,19 +813,23 @@ function ItemRow({
           )}
         </div>
       </div>
-      {notesShown && (
-        <div id={notesId} className="pl-9">
-          {canChange && !waiting ? (
+      {notesShown && !waiting && (
+        <div id={notesId} className="flex flex-col gap-4 pt-1 pb-1 sm:pl-9">
+          {canChange ? (
             <NotesEditor
               item={item}
               onSave={(notes) => onChange({ kind: 'update', item, patch: { notes } })}
               onClose={() => setNotesShown(false)}
             />
           ) : (
-            <p data-notes className="text-sm break-words whitespace-pre-line text-ink-600">
-              {item.notes}
-            </p>
+            item.notes !== null && (
+              <p data-notes className="text-sm whitespace-pre-line text-ink-600 wrap-anywhere">
+                {item.notes}
+              </p>
+            )
           )}
+          <ItemHistory item={item} />
+          <ItemComments item={item} canComment={canComment} />
         </div>
       )}
     </li>

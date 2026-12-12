@@ -34,8 +34,11 @@ def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPSer
             "Todo lists shared by people and AI agents. You act as one agent and see only "
             "the lists that agent was given access to. Before you start working on an item, "
             "call claim_item so that people and other agents see it is taken; leave items "
-            "alone that are assigned to someone else. That also holds when someone asks you "
-            "in chat for work that an open item describes."
+            "alone that are assigned to someone else (to suggest that one is done, add a "
+            "comment to it). That also holds when someone asks you in chat for work that an "
+            "open item describes. Record progress and questions as comments (add_comment), "
+            "not in the notes. An unassigned item that you know is done may be claimed and "
+            "completed: pass a comment that says how you know."
         ),
         token_verifier=AgentTokenVerifier(session_scope),
         # This app is a resource server here; its own OAuth endpoints (api/oauth.py) are the
