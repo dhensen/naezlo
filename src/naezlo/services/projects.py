@@ -19,7 +19,7 @@ from naezlo.models import (
     ProjectRole,
     TodoList,
 )
-from naezlo.permissions import accessible_lists, projects_with_accessible_lists, visible_projects
+from naezlo.permissions import accessible_lists, reachable_projects, visible_projects
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
 
@@ -38,9 +38,10 @@ async def list_projects(session: AsyncSession, principal: Principal) -> list[Pro
     return list(projects)
 
 
-async def list_projects_with_lists(session: AsyncSession, principal: Principal) -> list[Project]:
-    """The projects in which the principal can see at least one list, oldest first."""
-    projects = await session.scalars(projects_with_accessible_lists(principal).order_by(Project.id))
+async def list_reachable_projects(session: AsyncSession, principal: Principal) -> list[Project]:
+    """The projects the principal has a role on or can see a list in (`reachable_projects`),
+    oldest first."""
+    projects = await session.scalars(reachable_projects(principal).order_by(Project.id))
     return list(projects)
 
 

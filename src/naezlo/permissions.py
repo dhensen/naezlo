@@ -455,15 +455,14 @@ def visible_lists(principal: Principal, project: Project) -> Select[TodoList]:
     return accessible_lists(principal).where(TodoList.project_id == project.id)
 
 
-def projects_with_accessible_lists(principal: Principal) -> Select[Project]:
-    """A query for the projects in which the principal can see at least one list
-    (`accessible_lists`), in no order.
-
-    Not the same as `visible_projects`: a list grant alone puts a project in here, and a role
-    on a project whose lists are all hidden from the principal (or that has none) does not.
+def reachable_projects(principal: Principal) -> Select[Project]:
+    """A query for the projects that exist for the principal, in no order: those it has a role
+    on (`visible_projects`) and those in which it can see a list (`accessible_lists`; a list
+    grant alone is enough). The rule of the HTTP list index, for a whole organization.
     """
-    project_ids = accessible_lists(principal).with_only_columns(TodoList.project_id)
-    return select(Project).where(Project.id.in_(project_ids))
+    role_on = visible_projects(principal).with_only_columns(Project.id)
+    list_in = accessible_lists(principal).with_only_columns(TodoList.project_id)
+    return select(Project).where(Project.id.in_(role_on) | Project.id.in_(list_in))
 
 
 def visible_projects(principal: Principal) -> Select[Project]:

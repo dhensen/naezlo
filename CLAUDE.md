@@ -299,7 +299,8 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - Read helpers for the tools: `list_accessible_lists(session, principal, project=None)`
   (`services/lists.py`, lists with their project), `count_items(session, list_ids)` and
   `list_items(session, todo_list, include_done=...)` (`services/items.py`),
-  `list_projects_with_lists` (`services/projects.py`, on `projects_with_accessible_lists`).
+  `list_reachable_projects` (`services/projects.py`, on `reachable_projects`: a role on the project or a
+  visible list in it).
 - MCP tool tests: `call(mcp, tool, **arguments)` and `error_of(mcp, tool, **arguments)` in
   `tests/test_mcp_read_tools.py`, with `grant_agent_project`, `add_list`, `add_item`, `project_of`.
 - MCP write tools (`add_item`, `update_item`, `complete_item`, `reopen_item`, `move_item`,
