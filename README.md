@@ -124,10 +124,14 @@ of the organization the tool acts as. There are no API keys to copy.
 
 1. In the app, open "Agents" in the sidebar and create an agent (owners and admins of the
    organization). The "Connect" panel shows the URL and the steps below with your address filled in.
+   To read them again later, press "How to connect" at the top of the page, or "Connect" next to
+   an agent.
 2. Add the server to your tool (the examples use `http://localhost:8000/mcp`; take the URL the
    panel shows):
-   - Claude Code: `claude mcp add --transport http naezlo http://localhost:8000/mcp`, then start
-     Claude Code, type `/mcp`, choose the server and sign in in the browser.
+   - Claude Code: `claude mcp add --scope user --transport http naezlo http://localhost:8000/mcp`
+     adds the server for all your projects. Without `--scope user` Claude Code adds it only for the
+     folder you run the command in (its default scope, `local`). Then start Claude Code, type `/mcp`,
+     choose the server and sign in in the browser.
    - Codex: `codex mcp add naezlo --url http://localhost:8000/mcp` (or a `[mcp_servers.naezlo]`
      table with `url = "http://localhost:8000/mcp"` in `~/.codex/config.toml`). Codex opens the
      browser to sign in; if it does not, run `codex mcp login naezlo`.

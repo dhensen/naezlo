@@ -40,8 +40,14 @@ export function clientGuides(mcpUrl: string, name: string = serverName()): Clien
       id: 'claude-code',
       label: 'Claude Code',
       intro:
-        'Run this in a terminal. It adds the server for the current project; put --scope user before the name to have it in all your projects.',
-      snippets: [{ label: 'Command', text: `claude mcp add --transport http ${name} ${mcpUrl}` }],
+        'Run one of these in a terminal. With --scope user the server is there in every folder you start Claude Code in. Without it, Claude Code adds the server only for the folder you run the command in, and you repeat it in each project.',
+      snippets: [
+        {
+          label: 'Command for all your projects',
+          text: `claude mcp add --scope user --transport http ${name} ${mcpUrl}`,
+        },
+        { label: 'Command for this project only', text: `claude mcp add --transport http ${name} ${mcpUrl}` },
+      ],
       signIn: `Start Claude Code, type /mcp, choose ${name} and follow the steps in your browser to sign in.`,
     },
     {
@@ -56,7 +62,8 @@ export function clientGuides(mcpUrl: string, name: string = serverName()): Clien
     {
       id: 'codex',
       label: 'Codex',
-      intro: 'Run this in a terminal, or add the lines below to ~/.codex/config.toml yourself.',
+      intro:
+        'Run this in a terminal, or add the lines below to ~/.codex/config.toml yourself. Either way the server is there in all your projects.',
       snippets: [
         { label: 'Command', text: `codex mcp add ${name} --url ${mcpUrl}` },
         { label: '~/.codex/config.toml', text: `[mcp_servers.${name}]\nurl = "${mcpUrl}"` },

@@ -456,7 +456,8 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `components/AgentDialogs.tsx` and `components/ConnectAgentDialog.tsx`, hooks in `src/agents/hooks.ts`
   (`useCreateAgent`, `useUpdateAgent`, `useDeleteAgent`; `useAgents` stays in `src/sharing/hooks.ts`).
   `AgentOut.project_count` / `list_count` come from `agent_reach` (`services/agents.py`). The MCP
-  setup texts per tool are data in `src/agents/connect.ts` (`clientGuides(mcpUrl)`, `serverName()`);
+  setup texts per tool are data in `src/agents/connect.ts` (`clientGuides(mcpUrl)`, `serverName()`); the
+  panel (`ConnectAgentDialog`) takes an optional `agent`: "How to connect" on the page opens it without one;
   when a tool's syntax changes, change it there and the sources in DECISIONS.md (US-036).
 - `GET /api/config` also gives `mcp_url`; the vitest `config()` fixture answers `MCP_URL`.
 - `renderApp` puts the location in an `<output>`, which has the role `status`: a test cannot ask

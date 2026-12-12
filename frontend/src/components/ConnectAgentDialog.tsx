@@ -14,7 +14,8 @@ export const FIRST_AGENT_NOTE =
   'This organization now has an agent, so new lists default to Mixed: people and agents work on them together. Existing lists keep their mode.'
 
 interface ConnectAgentDialogProps {
-  agent: Agent
+  /** The agent the steps name; without one they are the general instructions. */
+  agent?: Agent
   /** The agent was just created as the first one of its organization. */
   first?: boolean
   onClose: () => void
@@ -41,7 +42,9 @@ function Code({ label, text }: { label: string; text: string }) {
 
 /**
  * How to connect an AI tool as this agent: the MCP server URL, and per tool the command or
- * the settings to add it, followed by the steps that are the same everywhere.
+ * the settings to add it, followed by the steps that are the same everywhere. The steps are the
+ * same for every agent (it is picked on the consent screen), so without an agent the dialog
+ * gives them for any agent.
  */
 export function ConnectAgentDialog({ agent, first = false, onClose }: ConnectAgentDialogProps) {
   const config = useAppConfig()
@@ -65,17 +68,24 @@ export function ConnectAgentDialog({ agent, first = false, onClose }: ConnectAge
   }
 
   return (
-    <Dialog title={`Connect ${agent.name}`} wide onClose={onClose}>
+    <Dialog title={agent ? `Connect ${agent.name}` : 'Connect an AI tool'} wide onClose={onClose}>
       <div className="mt-3 flex flex-col gap-4 text-sm text-ink-700">
         {first && (
           <p role="note" className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-brand-900">
             {FIRST_AGENT_NOTE}
           </p>
         )}
-        <p>
-          An AI tool connects to the MCP server below and then acts as <strong>{agent.name}</strong>: it sees and
-          changes only what is shared with this agent.
-        </p>
+        {agent ? (
+          <p>
+            An AI tool connects to the MCP server below and then acts as <strong>{agent.name}</strong>: it sees and
+            changes only what is shared with this agent.
+          </p>
+        ) : (
+          <p>
+            An AI tool connects to the MCP server below and then acts as the agent you pick when you sign in: it sees
+            and changes only what is shared with that agent.
+          </p>
+        )}
         {config.isPending && <p role="status">Loading…</p>}
         <ErrorMessage error={config.error} />
         {mcpUrl !== undefined && guide && (
@@ -124,12 +134,12 @@ export function ConnectAgentDialog({ agent, first = false, onClose }: ConnectAge
                   </li>
                   <li>{guide.signIn}</li>
                   <li>
-                    On the consent screen, pick the agent <strong>{agent.name}</strong> and approve. Only owners and
-                    admins of the organization can do that.
+                    On the consent screen, pick {agent ? <>the agent <strong>{agent.name}</strong></> : 'the agent the tool works as'}{' '}
+                    and approve. Only owners and admins of the organization can do that.
                   </li>
                   <li>
-                    Share a project or a list with <strong>{agent.name}</strong> (the "Share" button on a project or
-                    a list). The agent only sees lists in the Mixed or AI-only mode.
+                    Share a project or a list with {agent ? <strong>{agent.name}</strong> : 'that agent'} (the "Share"
+                    button on a project or a list). The agent only sees lists in the Mixed or AI-only mode.
                   </li>
                 </ol>
               </div>

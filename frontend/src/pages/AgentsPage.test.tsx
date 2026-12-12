@@ -77,6 +77,7 @@ test('a member sees the agents without any controls', async () => {
   expect(await screen.findByRole('heading', { name: 'Codex' })).toBeInTheDocument()
   expect(screen.getByText(/Only owners and admins can add, change and connect agents/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'New agent' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'How to connect' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Connect|Edit|Delete/ })).not.toBeInTheDocument()
 })
 
@@ -152,9 +153,14 @@ test('the connect panel has the command or settings for each tool, and the steps
   // Claude Code is shown first.
   expect(within(panel).getByRole('tab', { name: 'Claude Code' })).toHaveAttribute('aria-selected', 'true')
   const tabPanel = within(panel).getByRole('tabpanel')
-  expect(within(tabPanel).getByLabelText('Command')).toHaveTextContent(
+  // For all projects (user scope) first, then the default of Claude Code: this folder only.
+  expect(within(tabPanel).getByLabelText('Command for all your projects')).toHaveTextContent(
+    `claude mcp add --scope user --transport http ${SERVER} ${MCP_URL}`,
+  )
+  expect(within(tabPanel).getByLabelText('Command for this project only')).toHaveTextContent(
     `claude mcp add --transport http ${SERVER} ${MCP_URL}`,
   )
+  expect(tabPanel).toHaveTextContent('every folder you start Claude Code in')
   expect(tabPanel).toHaveTextContent('type /mcp')
   expect(tabPanel).toHaveTextContent('On the consent screen, pick the agent Claude')
   expect(tabPanel).toHaveTextContent('Share a project or a list with Claude')
@@ -172,6 +178,25 @@ test('the connect panel has the command or settings for each tool, and the steps
   expect(toml.textContent).toBe(`[mcp_servers.${SERVER}]\nurl = "${MCP_URL}"`)
   expect(tabPanel).toHaveTextContent(`codex mcp login ${SERVER}`)
   expect(tabPanel).toHaveTextContent('Share a project or a list with Claude')
+})
+
+test('"How to connect" shows the instructions for any agent', async () => {
+  mockApi(routes([CLAUDE_AGENT]))
+  const user = userEvent.setup()
+  renderApp('/o/acme/agents')
+
+  await user.click(await screen.findByRole('button', { name: 'How to connect' }))
+  const panel = screen.getByRole('dialog', { name: 'Connect an AI tool' })
+  expect(await within(panel).findByLabelText('MCP server URL')).toHaveTextContent(MCP_URL)
+  const tabPanel = within(panel).getByRole('tabpanel')
+  expect(within(tabPanel).getByLabelText('Command for all your projects')).toHaveTextContent(
+    `claude mcp add --scope user --transport http ${SERVER} ${MCP_URL}`,
+  )
+  expect(tabPanel).toHaveTextContent('On the consent screen, pick the agent the tool works as and approve')
+  expect(tabPanel).toHaveTextContent('Share a project or a list with that agent')
+
+  await user.click(within(panel).getByRole('button', { name: 'Done' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 test('the copy button puts the URL on the clipboard', async () => {

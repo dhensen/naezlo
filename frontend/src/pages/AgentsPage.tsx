@@ -12,6 +12,8 @@ import type { Agent } from '../sharing/hooks'
 
 const PRIMARY_BUTTON =
   'rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60'
+const SECONDARY_BUTTON =
+  'rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50'
 const SMALL_BUTTON =
   'rounded-lg border border-ink-300 px-2.5 py-1 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-60'
 const DANGER_BUTTON =
@@ -39,7 +41,10 @@ export function AgentsPage() {
   return <Agents key={organization.id} organization={organization} />
 }
 
-type Open = { kind: 'new' } | { kind: 'edit'; agent: Agent } | { kind: 'connect'; agent: Agent; first: boolean }
+type Open =
+  | { kind: 'new' }
+  | { kind: 'edit'; agent: Agent }
+  | { kind: 'connect'; agent?: Agent; first: boolean }
 
 function Agents({ organization }: { organization: Organization }) {
   const agents = useAgents(organization.id)
@@ -71,9 +76,19 @@ function Agents({ organization }: { organization: Organization }) {
           </p>
         </div>
         {canManage && (
-          <button type="button" className={`shrink-0 ${PRIMARY_BUTTON}`} onClick={() => setOpen({ kind: 'new' })}>
-            New agent
-          </button>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {/* The instructions again, for whoever forgot them; they are the same for every agent. */}
+            <button
+              type="button"
+              className={SECONDARY_BUTTON}
+              onClick={() => setOpen({ kind: 'connect', first: false })}
+            >
+              How to connect
+            </button>
+            <button type="button" className={PRIMARY_BUTTON} onClick={() => setOpen({ kind: 'new' })}>
+              New agent
+            </button>
+          </div>
         )}
       </div>
       {gotFirstAgent && (
