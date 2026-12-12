@@ -36,6 +36,9 @@ from naezlo.services.audit import changes, record_event
 # 500 characters.
 ItemTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 ItemNotes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)]
+# Where the agent session that works on an item (or wrote a comment) can be found and resumed:
+# free text such as "claude --resume <id> in ~/work/app on laptop". Empty means none.
+ItemAgentSession = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 
 def shorten(text: str, limit: int) -> str:
@@ -57,6 +60,11 @@ def _clean_notes(notes: str | None) -> str | None:
     if notes is None:
         return None
     return notes.strip() or None
+
+
+def clean_agent_session(agent_session: str | None) -> str | None:
+    """Trimmed; an empty agent session is stored as none."""
+    return _clean_notes(agent_session)
 
 
 async def _lock_list(session: AsyncSession, list_id: uuid.UUID) -> None:
@@ -193,8 +201,13 @@ async def assign_item(
     assignee_id: uuid.UUID,
     *,
     only_if_free: bool = False,
+    agent_session: str | None = None,
 ) -> Item:
     """Make the user or agent the item's assignee, in place of whoever it was.
+
+    With an `agent_session` (an agent claiming the item for its session) that becomes the
+    item's agent session too, recorded in the `item.assigned` event. When the item already
+    has this assignee, only the agent session changes (an `item.updated` event).
 
     422 `invalid_assignee` when they cannot change the items of the list
     (`assignable_principals`). With `only_if_free` (someone picking the item up for
@@ -214,8 +227,13 @@ async def assign_item(
         )
     # Two principals picking the item up at the same moment: the second one sees the first.
     await _lock_item(session, item)
+    agent_session = clean_agent_session(agent_session)
     if (item.assignee_kind, item.assignee_id) == (assignee_kind, assignee_id):
-        return item
+        if agent_session is None:
+            return item
+        return await update_item(
+            session, principal, item, agent_session=agent_session, set_agent_session=True
+        )
     previous = await _assignee_details(session, item)
     if only_if_free and item.assignee_kind is not None and item.assignee_id is not None:
         holder = assignable.get((item.assignee_kind, item.assignee_id))
@@ -223,6 +241,10 @@ async def assign_item(
             raise ConflictError(ITEM_ASSIGNED_TO_OTHER, f"This item is assigned to {holder.name}")
     item.assignee_kind = assignee_kind
     item.assignee_id = assignee_id
+    session_details: dict[str, object] = {}
+    if agent_session is not None:
+        session_details["agent_session"] = agent_session
+        item.agent_session = agent_session
     await session.flush()
     await session.refresh(item)
     await _record(
@@ -233,6 +255,7 @@ async def assign_item(
         todo_list.project_id,
         assignee={"kind": assignee.kind.value, "id": str(assignee.id), "name": assignee.name},
         previous_assignee=previous,
+        **session_details,
     )
     return item
 
@@ -309,6 +332,8 @@ async def create_item(
     todo_list: TodoList,
     title: str,
     notes: str | None = None,
+    *,
+    agent_session: str | None = None,
 ) -> Item:
     """Add an open item to the list, created by `principal`: at the end, or at the top (the
     others move down one) when the list has `new_items_at` top."""
@@ -326,6 +351,7 @@ async def create_item(
         list_id=todo_list.id,
         title=title.strip(),
         notes=_clean_notes(notes),
+        agent_session=clean_agent_session(agent_session),
         status=ItemStatus.OPEN,
         position=position,
         created_by_kind=principal.kind,
@@ -346,9 +372,11 @@ async def update_item(
     notes: str | None = None,
     set_notes: bool = False,
     status: ItemStatus | None = None,
+    agent_session: str | None = None,
+    set_agent_session: bool = False,
 ) -> Item:
-    """Change the title and the status (when given) and the notes (when `set_notes`; None
-    clears them).
+    """Change the title and the status (when given), the notes (when `set_notes`; None
+    clears them) and the agent session (when `set_agent_session`; None or empty clears it).
 
     Going from open to done records `principal` and the time as the completion; going back to
     open clears both. In a list with `assignment_required` only the item's assignee can
@@ -356,15 +384,17 @@ async def update_item(
     it is someone else's. Setting the status an item already has changes nothing: an item that is
     done keeps its first completion.
 
-    The audit log gets `item.updated` for a changed title or notes and `item.completed` or
-    `item.reopened` for a changed status (both when one call does both).
+    The audit log gets `item.updated` for a changed title, notes or agent session and
+    `item.completed` or `item.reopened` for a changed status (both when one call does both).
     """
-    old = {"title": item.title, "notes": item.notes}
+    old = {"title": item.title, "notes": item.notes, "agent_session": item.agent_session}
     status_action: AuditAction | None = None
     if title is not None:
         item.title = title.strip()
     if set_notes:
         item.notes = _clean_notes(notes)
+    if set_agent_session:
+        item.agent_session = clean_agent_session(agent_session)
     if status is not None and status is not item.status:
         if status is ItemStatus.DONE:
             await _require_assignee(session, principal, item)
@@ -384,7 +414,9 @@ async def update_item(
     await session.flush()
     # updated_at and completed_at are set by the database.
     await session.refresh(item)
-    changed = changes(old, {"title": item.title, "notes": item.notes})
+    changed = changes(
+        old, {"title": item.title, "notes": item.notes, "agent_session": item.agent_session}
+    )
     if changed:
         await _record(session, principal, AuditAction.ITEM_UPDATED, item, changes=changed)
     if status_action is not None:

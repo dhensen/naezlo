@@ -174,6 +174,7 @@ const FIELD_LABELS: Record<string, string> = {
   new_items_at: 'New items go',
   title: 'Title',
   notes: 'Notes',
+  agent_session: 'Agent session',
   position: 'Position',
   role: 'Role',
 }

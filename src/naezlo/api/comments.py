@@ -26,6 +26,7 @@ from naezlo.services.comments import (
     list_comments,
     may_delete_comment,
 )
+from naezlo.services.items import ItemAgentSession
 
 item_router = APIRouter(prefix="/items/{item_id}/comments", tags=["comments"])
 router = APIRouter(prefix="/comments/{comment_id}", tags=["comments"])
@@ -33,6 +34,11 @@ router = APIRouter(prefix="/comments/{comment_id}", tags=["comments"])
 
 class CommentIn(BaseModel):
     text: CommentText
+    agent_session: ItemAgentSession | None = Field(
+        default=None,
+        description="The agent session that writes the comment, where it can be found and "
+        "resumed (free text, as on an item)",
+    )
 
 
 class CommentAuthorOut(BaseModel):
@@ -49,6 +55,7 @@ class CommentOut(BaseModel):
     item_id: uuid.UUID
     author: CommentAuthorOut
     text: str
+    agent_session: str | None = Field(description="The agent session that wrote the comment")
     created_at: datetime
     can_delete: bool = Field(description="Whether the caller may delete the comment")
 
@@ -74,6 +81,7 @@ async def comments_out(
                 ),
             ),
             text=comment.text,
+            agent_session=comment.agent_session,
             created_at=comment.created_at,
             can_delete=may_delete_comment(principal, access, comment),
         )
@@ -92,7 +100,9 @@ async def list_comments_route(ctx: ItemContextDep, session: SessionDep) -> list[
 async def add_comment_route(
     body: CommentIn, ctx: ItemCommenterContextDep, session: SessionDep
 ) -> CommentOut:
-    comment = await add_comment(session, ctx.principal, ctx.item, body.text)
+    comment = await add_comment(
+        session, ctx.principal, ctx.item, body.text, agent_session=body.agent_session
+    )
     return (await comments_out(session, ctx.principal, ctx.access, [comment]))[0]
 
 

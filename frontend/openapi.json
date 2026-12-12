@@ -429,6 +429,19 @@
       },
       "CommentIn": {
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent session that writes the comment, where it can be found and resumed (free text, as on an item)",
+            "title": "Agent Session"
+          },
           "text": {
             "maxLength": 10000,
             "minLength": 1,
@@ -444,6 +457,18 @@
       },
       "CommentOut": {
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent session that wrote the comment",
+            "title": "Agent Session"
+          },
           "author": {
             "$ref": "#/components/schemas/CommentAuthorOut"
           },
@@ -477,6 +502,7 @@
           "item_id",
           "author",
           "text",
+          "agent_session",
           "created_at",
           "can_delete"
         ],
@@ -936,6 +962,18 @@
       },
       "ItemOut": {
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the agent session that works on the item can be found and resumed (free text, such as \"claude --resume <id> in ~/work/app on laptop\")",
+            "title": "Agent Session"
+          },
           "assignee": {
             "anyOf": [
               {
@@ -1030,6 +1068,7 @@
           "completed_at",
           "assignee",
           "comment_count",
+          "agent_session",
           "created_at",
           "updated_at"
         ],
@@ -1037,8 +1076,20 @@
         "type": "object"
       },
       "ItemPatch": {
-        "description": "Only the fields that are sent change. `notes: null` removes the notes.",
+        "description": "Only the fields that are sent change. `notes: null` removes the notes, and\n`agent_session: null` (or an empty string) the agent session.",
         "properties": {
+          "agent_session": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Session"
+          },
           "notes": {
             "anyOf": [
               {

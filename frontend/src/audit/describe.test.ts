@@ -88,6 +88,13 @@ test('changes: the fields of an update with the old and the new value', () => {
     { field: 'title', label: 'Title', old: '"Buy milk"', new: '"Buy oat milk"' },
     { field: 'notes', label: 'Notes', old: 'nothing', new: '"Two cartons."' },
   ])
+  const session = auditEvent(BACKLOG, 'item.updated', {
+    title: 'Buy milk',
+    changes: { agent_session: { old: null, new: 'claude --resume abc' } },
+  })
+  expect(eventChanges(session)).toEqual([
+    { field: 'agent_session', label: 'Agent session', old: 'nothing', new: '"claude --resume abc"' },
+  ])
 
   const list = auditEvent(BACKLOG, 'list.updated', { name: 'Backlog', changes: { mode: { old: 'human_only', new: 'mixed' } } })
   expect(eventChanges(list)).toEqual([{ field: 'mode', label: 'Mode', old: 'Human only', new: 'Mixed' }])

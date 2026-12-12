@@ -22,7 +22,7 @@ from naezlo.models import AuditAction, AuditEvent, Item, ItemComment, TodoList
 from naezlo.permissions import ListAccess, ListAction
 from naezlo.principals import Principal
 from naezlo.services.audit import record_event
-from naezlo.services.items import shorten
+from naezlo.services.items import clean_agent_session, shorten
 
 # What a caller (HTTP API, MCP tools) accepts as a comment.
 CommentText = Annotated[
@@ -65,16 +65,22 @@ async def _project_id(session: AsyncSession, item: Item) -> uuid.UUID | None:
 
 
 async def add_comment(
-    session: AsyncSession, principal: Principal, item: Item, text: str
+    session: AsyncSession,
+    principal: Principal,
+    item: Item,
+    text: str,
+    *,
+    agent_session: str | None = None,
 ) -> ItemComment:
     """Add a comment by `principal` to the item and record `item.commented` with an excerpt
-    of the text."""
+    of the text. `agent_session` is the agent session that writes it (empty: none)."""
     comment = ItemComment(
         item_id=item.id,
         created_by_kind=principal.kind,
         created_by_id=principal.id,
         author_name=principal.name,
         text=text.strip(),
+        agent_session=clean_agent_session(agent_session),
     )
     session.add(comment)
     await session.flush()

@@ -38,7 +38,12 @@ def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPSer
             "comment to it). That also holds when someone asks you in chat for work that an "
             "open item describes. Record progress and questions as comments (add_comment), "
             "not in the notes. An unassigned item that you know is done may be claimed and "
-            "completed: pass a comment that says how you know."
+            "completed: pass a comment that says how you know. "
+            "Pass session to claim_item (and to add_comment and complete_item) when you know "
+            "it: something a person can use to find and resume your session later, such as "
+            "`claude --resume <session id>` with the machine and the working directory for "
+            'Claude Code ("claude --resume 8a5a44fc-0c1e-4b7a-9f3e-2d6c1a0b5e7f in ~/work/app '
+            'on laptop"), or the URL of a cloud session. Never put secrets in it.'
         ),
         token_verifier=AgentTokenVerifier(session_scope),
         # This app is a resource server here; its own OAuth endpoints (api/oauth.py) are the

@@ -39,6 +39,7 @@ from naezlo.services.comments import CommentText, add_comment, count_comments, l
 from naezlo.services.items import (
     ITEM_ASSIGNED_TO_OTHER,
     ITEM_NOT_ASSIGNED,
+    ItemAgentSession,
     ItemCounts,
     ItemNotes,
     ItemTitle,
@@ -160,6 +161,10 @@ class ItemInfo(BaseModel):
     )
     assigned_to_you: bool = Field(description="Whether you are the assignee")
     position: int = Field(description="Place in the list, starting at 1")
+    agent_session: str | None = Field(
+        description="Where the agent session that works or worked on the item can be found "
+        "and resumed; null when nobody said"
+    )
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
@@ -199,6 +204,7 @@ class CommentInfo(BaseModel):
     id: uuid.UUID
     author: ActorInfo
     text: str
+    agent_session: str | None = Field(description="The agent session that wrote the comment")
     created_at: datetime
 
 
@@ -221,6 +227,15 @@ class DeletedItem(BaseModel):
 
 
 ItemId = Annotated[uuid.UUID, Field(description="The id of an item from get_list or add_item")]
+
+# What the `session` parameters ask for: something a person can use to find the agent session
+# again (DECISIONS.md, "Agent session on items and comments").
+SESSION_HINT = (
+    "Where a person can find and resume your session, up to 500 characters: for Claude Code "
+    "`claude --resume <session id>` with the machine and the working directory (such as "
+    '"claude --resume 8a5a44fc-0c1e-4b7a-9f3e-2d6c1a0b5e7f in ~/work/app on laptop"), for a '
+    "cloud session its URL. Never put secrets in it."
+)
 
 
 def _list_info(
@@ -253,6 +268,7 @@ def _item_info(ctx: AgentContext, item: Item, assignee: Principal | None) -> Ite
         else AssigneeInfo(kind=assignee.kind, id=assignee.id, name=assignee.name),
         assigned_to_you=assignee is not None and (assignee.kind, assignee.id) == (you.kind, you.id),
         position=item.position,
+        agent_session=item.agent_session,
         created_at=item.created_at,
         updated_at=item.updated_at,
         completed_at=item.completed_at,
@@ -295,6 +311,7 @@ async def _comment_infos(ctx: AgentContext, comments: list[ItemComment]) -> list
                 ),
             ),
             text=comment.text,
+            agent_session=comment.agent_session,
             created_at=comment.created_at,
         )
         for comment in comments
@@ -544,6 +561,10 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
     async def add_comment_tool(  # pyright: ignore[reportUnusedFunction]
         item_id: ItemId,
         text: Annotated[CommentText, Field(description="The comment, 1 to 10000 characters")],
+        session: Annotated[
+            ItemAgentSession | None,
+            Field(description=f"Optional, stored with the comment. {SESSION_HINT}"),
+        ] = None,
     ) -> AddedComment:
         """Add a comment to an item. Record progress, findings, questions and decisions with
         add_comment; use update_item for the task description only. To refer to another
@@ -551,7 +572,9 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         edited. Needs the editor role on the item's list."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.COMMENT)
-            comment = await add_comment(ctx.session, ctx.principal, item, text)
+            comment = await add_comment(
+                ctx.session, ctx.principal, item, text, agent_session=session
+            )
             (info,) = await _comment_infos(ctx, [comment])
             return AddedComment(**info.model_dump(), item_id=item.id)
 
@@ -562,13 +585,22 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         notes: Annotated[
             ItemNotes | None, Field(description="Optional details, up to 10000 characters")
         ] = None,
+        session: Annotated[
+            ItemAgentSession | None,
+            Field(
+                description="Optional: the session that will work on the item, its "
+                f"agent_session. {SESSION_HINT}"
+            ),
+        ] = None,
     ) -> ChangedItem:
         """Add an open item to a list, at the top or the end as the list is set (new_items_at
         in list_lists). Needs the editor role on the list (see role in list_lists). Use
         move_item to put it somewhere else in the list."""
         async with agent_context() as ctx:
             todo_list, _, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
-            item = await create_item(ctx.session, ctx.principal, todo_list, title, notes)
+            item = await create_item(
+                ctx.session, ctx.principal, todo_list, title, notes, agent_session=session
+            )
             return await _changed_item(ctx, item)
 
     @server.tool(name="update_item")
@@ -584,16 +616,25 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 "pass an empty string to remove them"
             ),
         ] = None,
+        session: Annotated[
+            ItemAgentSession | None,
+            Field(
+                description="The item's agent_session: the session that works on it. Leave out "
+                f"to keep it, pass an empty string to remove it. {SESSION_HINT}"
+            ),
+        ] = None,
     ) -> ChangedItem:
-        """Change the title or the notes of an item (or both). The notes are the description
-        of the task: record progress, findings, questions and decisions with add_comment
-        instead. Needs the editor role on the item's list. Use complete_item and reopen_item
-        for the status, move_item for the place."""
+        """Change the title, the notes or the agent session of an item. The notes are the
+        description of the task: record progress, findings, questions and decisions with
+        add_comment instead. Needs the editor role on the item's list. Use complete_item and
+        reopen_item for the status, move_item for the place."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
-            if title is None and notes is None:
+            if title is None and notes is None and session is None:
                 raise AppError(
-                    422, "nothing_to_update", "Nothing to change: pass title, notes or both."
+                    422,
+                    "nothing_to_update",
+                    "Nothing to change: pass title, notes or session.",
                 )
             item = await update_item(
                 ctx.session,
@@ -602,6 +643,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 title=title,
                 notes=notes,
                 set_notes=notes is not None,
+                agent_session=session,
+                set_agent_session=session is not None,
             )
             return await _changed_item(ctx, item)
 
@@ -613,6 +656,13 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             Field(
                 description="Optional: why the item is done, added as a comment in the same "
                 'step (such as "done, deploy verified" or "superseded by <other item>")'
+            ),
+        ] = None,
+        session: Annotated[
+            ItemAgentSession | None,
+            Field(
+                description="Optional: stored with the comment, and the item's agent_session "
+                f"when it has none yet. {SESSION_HINT}"
             ),
         ] = None,
     ) -> ChangedItem:
@@ -642,7 +692,15 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                     ) from error
                 raise
             if comment is not None:
-                await add_comment(ctx.session, ctx.principal, item, comment)
+                await add_comment(ctx.session, ctx.principal, item, comment, agent_session=session)
+            if session and item.agent_session is None:
+                item = await update_item(
+                    ctx.session,
+                    ctx.principal,
+                    item,
+                    agent_session=session,
+                    set_agent_session=True,
+                )
             return await _changed_item(ctx, item)
 
     @server.tool()
@@ -655,12 +713,22 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             return await _changed_item(ctx, item)
 
     @server.tool()
-    async def claim_item(item_id: ItemId) -> ChangedItem:  # pyright: ignore[reportUnusedFunction]
+    async def claim_item(  # pyright: ignore[reportUnusedFunction]
+        item_id: ItemId,
+        session: Annotated[
+            ItemAgentSession | None,
+            Field(
+                description="Your session: it becomes the item's agent_session, so people "
+                "can see later which session did the work. Pass it whenever you know it. "
+                + SESSION_HINT
+            ),
+        ] = None,
+    ) -> ChangedItem:
         """Pick an item up: make yourself its assignee, so people and other agents see that
         you work on it and leave it alone. Call this before you start working on an item
-        (and get_item for its full notes and comments).
+        (and get_item for its full notes and comments), with session set when you know it.
         Needs the editor role on the item's list. Fails when someone else is the assignee;
-        an item that is already yours stays as it is."""
+        an item that is already yours stays yours (a session you pass is still saved)."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             todo_list = await ctx.session.get_one(TodoList, item.list_id)
@@ -675,6 +743,7 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                     ctx.principal.kind,
                     ctx.principal.id,
                     only_if_free=True,
+                    agent_session=session,
                 )
             except ConflictError as error:
                 raise ConflictError(

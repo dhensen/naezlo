@@ -14,7 +14,7 @@ from collections.abc import Collection
 from datetime import datetime
 
 from fastapi import APIRouter
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from naezlo.api.deps import (
@@ -32,6 +32,7 @@ from naezlo.principals import Principal
 from naezlo.services.actors import Actor, actor_name, actor_names
 from naezlo.services.comments import count_comments
 from naezlo.services.items import (
+    ItemAgentSession,
     ItemNotes,
     ItemTitle,
     assign_item,
@@ -55,11 +56,13 @@ class ItemIn(BaseModel):
 
 
 class ItemPatch(BaseModel):
-    """Only the fields that are sent change. `notes: null` removes the notes."""
+    """Only the fields that are sent change. `notes: null` removes the notes, and
+    `agent_session: null` (or an empty string) the agent session."""
 
     title: ItemTitle | None = None
     notes: ItemNotes | None = None
     status: ItemStatus | None = None
+    agent_session: ItemAgentSession | None = None
 
     @field_validator("title", "status")
     @classmethod
@@ -115,6 +118,10 @@ class ItemOut(BaseModel):
     assignee: AssigneeOut | None
     # How many comments the item has (`GET /api/items/{id}/comments`).
     comment_count: int
+    agent_session: str | None = Field(
+        description="Where the agent session that works on the item can be found and resumed "
+        '(free text, such as "claude --resume <id> in ~/work/app on laptop")'
+    )
     created_at: datetime
     updated_at: datetime
 
@@ -169,6 +176,7 @@ async def items_out(
                 completed_at=item.completed_at,
                 assignee=None if assignee is None else _assignee_out(assignee),
                 comment_count=comment_counts[item.id],
+                agent_session=item.agent_session,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
             )
@@ -233,6 +241,8 @@ async def update_item_route(
         notes=body.notes,
         set_notes="notes" in body.model_fields_set,
         status=body.status,
+        agent_session=body.agent_session,
+        set_agent_session="agent_session" in body.model_fields_set,
     )
     return await _one_out(session, ctx, item)
 

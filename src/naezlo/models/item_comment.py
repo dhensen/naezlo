@@ -29,4 +29,6 @@ class ItemComment(UUIDPrimaryKeyMixin, Base):
     # The author's name when they wrote it: what a comment shows once they are gone.
     author_name: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
+    # The agent session that wrote the comment (free text, like `Item.agent_session`).
+    agent_session: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

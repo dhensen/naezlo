@@ -77,6 +77,115 @@ export function ItemLinks({ item }: { item: Item }) {
   )
 }
 
+interface ItemAgentSessionProps {
+  item: Item
+  /** Whether the user may change the item: then the agent session can be edited and cleared. */
+  canChange: boolean
+  /** Saves the agent session; null removes it. */
+  onSave: (agentSession: string | null) => void
+}
+
+/**
+ * Where the agent session that works on the item can be found and resumed ("claude --resume
+ * <id> in ~/work/app on laptop"), with a copy button. Agents set it when they claim an item;
+ * people who may change the item can add, edit or clear it.
+ */
+export function ItemAgentSession({ item, canChange, onSave }: ItemAgentSessionProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const session = item.agent_session
+
+  function save(event: FormEvent) {
+    event.preventDefault()
+    const value = (draft ?? '').trim()
+    if (value !== (session ?? '')) {
+      onSave(value === '' ? null : value)
+    }
+    setDraft(null)
+  }
+
+  if (draft !== null) {
+    return (
+      <form onSubmit={save} className="flex flex-col gap-2">
+        <input
+          type="text"
+          aria-label="Agent session"
+          autoFocus
+          maxLength={500}
+          autoComplete="off"
+          placeholder="claude --resume <session id> in ~/work/app on laptop"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              setDraft(null)
+            }
+          }}
+          className={`font-mono ${TEXT_AREA}`}
+        />
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            className="min-h-9 rounded-lg bg-brand-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-brand-700 sm:min-h-0"
+          >
+            Save session
+          </button>
+          <button type="button" className={QUIET_BUTTON} onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    )
+  }
+
+  if (session === null) {
+    return canChange ? (
+      <div className="-ml-2">
+        <button
+          type="button"
+          className={QUIET_BUTTON}
+          title="Where the agent session that works on this item can be found and resumed"
+          onClick={() => setDraft('')}
+        >
+          Add agent session
+        </button>
+      </div>
+    ) : null
+  }
+
+  return (
+    <div role="group" aria-label="Agent session" className="flex flex-col gap-1">
+      <h3 className="text-sm font-semibold text-ink-800">Agent session</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 rounded-lg bg-ink-100 px-2 py-1 font-mono text-xs text-ink-800 wrap-anywhere">
+          {session}
+        </code>
+        <CopyButton text={session} label="agent session" title="Copy the agent session" />
+        {canChange && (
+          <>
+            <button
+              type="button"
+              aria-label="Edit agent session"
+              className={QUIET_BUTTON}
+              onClick={() => setDraft(session)}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              aria-label="Clear agent session"
+              className={`${QUIET_BUTTON} hover:text-red-700`}
+              onClick={() => onSave(null)}
+            >
+              Clear
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 interface ItemCommentsProps {
   item: Item
   /** Whether the user may add a comment (`comment` in the list's actions). */
@@ -164,6 +273,16 @@ function CommentRow({ item, comment }: { item: Item; comment: Comment }) {
         <p data-notes className="text-sm whitespace-pre-wrap text-ink-800 wrap-anywhere">
           {comment.text}
         </p>
+        {comment.agent_session !== null && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-500">
+            <span className="min-w-0 font-mono wrap-anywhere">session: {comment.agent_session}</span>
+            <CopyButton
+              text={comment.agent_session}
+              label={`agent session of the comment by ${author.name}`}
+              title="Copy the agent session"
+            />
+          </p>
+        )}
         <ErrorMessage error={remove.error} />
         {comment.can_delete && (
           <div className="-ml-2 flex gap-1">

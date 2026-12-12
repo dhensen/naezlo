@@ -71,3 +71,7 @@ class Item(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         value_enum(PrincipalKind, "principal_kind")
     )
     assignee_id: Mapped[uuid.UUID | None]
+    # Where the agent session that works on the item can be found and resumed, in free text
+    # ("claude --resume <id> in ~/work/app on laptop", a cloud session's URL). For people who
+    # want to see later which session built something.
+    agent_session: Mapped[str | None] = mapped_column(String(500))

@@ -101,6 +101,9 @@ function patched(item: Item, patch: Schemas['ItemPatch'], user: Actor): Item {
   if (patch.notes !== undefined) {
     next.notes = patch.notes
   }
+  if (patch.agent_session !== undefined) {
+    next.agent_session = patch.agent_session?.trim() || null
+  }
   if (patch.status != null && patch.status !== item.status) {
     const done = patch.status === 'done'
     next.status = patch.status
@@ -131,6 +134,7 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
         completed_at: null,
         assignee: null,
         comment_count: 0,
+        agent_session: null,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }

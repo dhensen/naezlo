@@ -10,7 +10,7 @@ import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { EditListDialog } from '../components/ListDialogs'
 import { FocusItem } from '../components/FocusItem'
-import { ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
+import { ItemAgentSession, ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { useDroppedOrder, useSortableRow } from '../components/sortable'
@@ -957,6 +957,11 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               </p>
             )
           )}
+          <ItemAgentSession
+            item={item}
+            canChange={canChange}
+            onSave={(agentSession) => onChange({ kind: 'update', item, patch: { agent_session: agentSession } })}
+          />
           <ItemHistory item={item} />
           <ItemLinks item={item} />
           <ItemComments item={item} canComment={canComment} />
