@@ -82,6 +82,11 @@ async def test_every_read_tool_explains_itself(app: FastAPI, client: AsyncClient
         for parameter, schema in tools[name].input_schema.get("properties", {}).items():
             assert schema.get("description"), f"{name}.{parameter}"
     assert tools["list_projects"].input_schema.get("properties", {}) == {}
+    assert "create_list" in (tools["list_projects"].description or "")
+    project_schema = (tools["list_projects"].output_schema or {})["$defs"]["ProjectInfo"]
+    assert (
+        "create_list needs editor or admin" in project_schema["properties"]["role"]["description"]
+    )
     assert set(tools["list_lists"].input_schema["properties"]) == {"project_id"}
     assert tools["list_lists"].input_schema.get("required", []) == []
     get_list = tools["get_list"].input_schema
@@ -99,12 +104,13 @@ async def test_every_read_tool_explains_itself(app: FastAPI, client: AsyncClient
     assert tools["get_item"].input_schema["required"] == ["item_id"]
 
 
-async def test_list_projects_gives_the_projects_with_a_list_the_agent_sees(
+async def test_list_projects_gives_the_projects_with_a_list_or_a_role_of_the_agent(
     app: FastAPI, client: AsyncClient, db_session: AsyncSession
 ) -> None:
     authorized, token = await agent_token(client)
     agent_id, org_id = authorized.agent["id"], authorized.org_id
-    # Seen: through a grant on one list, and through a role on the project.
+    # Seen: through a grant on one list (no role on the project), and through a role on the
+    # project.
     by_list = await make_list(client, org_id, "By list", "mixed")
     await grant_agent(db_session, by_list, agent_id, ListRole.VIEWER)
     by_project = await make_list(client, org_id, "By project", "ai_only")
@@ -113,15 +119,16 @@ async def test_list_projects_gives_the_projects_with_a_list_the_agent_sees(
         f"/api/projects/{await project_of(client, by_list)}", json={"description": "Chores"}
     )
     assert described.status_code == 200, described.text
-    # Not seen: a role on a project whose only list is human-only, a project whose only list
-    # is closed to the agent, one without lists and one nobody shared.
+    # Also seen, by the role alone: a project whose only list is human-only, one whose only
+    # list is closed to the agent, and an empty one, where it can create the first list.
     people = await make_list(client, org_id, "People", "human_only")
-    await grant_agent_project(client, await project_of(client, people), agent_id, "admin")
+    await grant_agent_project(client, await project_of(client, people), agent_id, "viewer")
     closed = await make_list(client, org_id, "Closed", "mixed")
     await grant_agent_project(client, await project_of(client, closed), agent_id, "admin")
     await grant_agent(db_session, closed, agent_id, ListRole.NONE)
     empty = await client.post(f"/api/orgs/{org_id}/projects", json={"name": "Empty"})
-    await grant_agent_project(client, empty.json()["id"], agent_id, "admin")
+    await grant_agent_project(client, empty.json()["id"], agent_id, "editor")
+    # Not seen: a project nobody shared with the agent.
     await make_list(client, org_id, "Unshared", "mixed")
 
     async with mcp_client(app, token) as mcp:
@@ -132,12 +139,27 @@ async def test_list_projects_gives_the_projects_with_a_list_the_agent_sees(
             "id": await project_of(client, by_list),
             "name": "By list project",
             "description": "Chores",
+            "role": None,
         },
         {
             "id": await project_of(client, by_project),
             "name": "By project project",
             "description": None,
+            "role": "editor",
         },
+        {
+            "id": await project_of(client, people),
+            "name": "People project",
+            "description": None,
+            "role": "viewer",
+        },
+        {
+            "id": await project_of(client, closed),
+            "name": "Closed project",
+            "description": None,
+            "role": "admin",
+        },
+        {"id": empty.json()["id"], "name": "Empty", "description": None, "role": "editor"},
     ]
 
 

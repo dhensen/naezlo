@@ -46,9 +46,9 @@ class AgentReach:
 async def agent_reach(session: AsyncSession, agents: list[Agent]) -> dict[uuid.UUID, AgentReach]:
     """The reach of each of these agents, by agent id.
 
-    Counted with `accessible_lists`, so it is what the agent gets from the MCP tools
-    `list_lists` and `list_projects`: a human-only list does not count, and a project counts
-    when the agent sees at least one list in it.
+    Counted with `accessible_lists`, so it is what the agent gets from the MCP tool
+    `list_lists`: a human-only list does not count, and a project counts when the agent sees
+    at least one list in it (`list_projects` also gives the projects it only has a role on).
     """
     reach: dict[uuid.UUID, AgentReach] = {}
     for agent in agents:

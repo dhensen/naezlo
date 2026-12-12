@@ -43,6 +43,26 @@ async def test_create_list_explains_itself(app: FastAPI, client: AsyncClient) ->
     assert schema["properties"]["assignment_required"]["default"] is False
 
 
+async def test_an_agent_finds_an_empty_project_and_creates_its_first_list(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    authorized, token = await agent_token(client)
+    empty = await client.post(f"/api/orgs/{authorized.org_id}/projects", json={"name": "New"})
+    project_id = empty.json()["id"]
+    await grant_agent_project(client, project_id, authorized.agent["id"], "editor")
+
+    async with mcp_client(app, token) as mcp:
+        # list_projects gives a project the agent has a role on, also without lists.
+        [found] = (await call(mcp, "list_projects"))["projects"]
+        assert found["id"] == project_id
+        assert found["role"] == "editor"
+        created = await call(mcp, "create_list", project_id=found["id"], name="Steps")
+        assert created["project"] == {"id": project_id, "name": "New"}
+        whoami = await call(mcp, "whoami")
+
+    assert whoami["accessible_list_count"] == 1
+
+
 @pytest.mark.parametrize("role", ["editor", "admin"])
 async def test_an_editor_of_the_project_creates_a_list(
     app: FastAPI, client: AsyncClient, db_session: AsyncSession, role: str

@@ -29,6 +29,7 @@ from naezlo.permissions import (
     ListAction,
     accessible_lists,
     effective_project_role,
+    effective_project_roles,
     list_access,
     role_at_least,
 )
@@ -58,7 +59,7 @@ from naezlo.services.lists import (
     create_list,
     list_accessible_lists,
 )
-from naezlo.services.projects import list_projects_with_lists
+from naezlo.services.projects import list_reachable_projects
 
 
 class OrganizationInfo(BaseModel):
@@ -89,11 +90,17 @@ class ProjectInfo(BaseModel):
     id: uuid.UUID
     name: str
     description: str | None
+    role: ProjectRole | None = Field(
+        description="Your role on the project: a viewer reads its lists, an editor also "
+        "changes items and creates lists (create_list needs editor or admin), an admin also "
+        "manages it. null when you have no role on the project and only see some of its "
+        "lists, which were shared with you one by one"
+    )
 
 
 class ProjectList(BaseModel):
     projects: list[ProjectInfo] = Field(
-        description="The projects with at least one list you can access, oldest first"
+        description="The projects with a list you can access or a role of yours, oldest first"
     )
 
 
@@ -405,13 +412,20 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
 
     @server.tool()
     async def list_projects() -> ProjectList:  # pyright: ignore[reportUnusedFunction]
-        """The projects that contain at least one list you can access. A project groups
-        lists; pass a project's id to list_lists to see only its lists."""
+        """The projects you can use: those with a list you can access, and those you have a
+        role on; create_list works where your role is editor or admin. A project groups lists;
+        pass a project's id to list_lists to see only its lists."""
         async with agent_context() as ctx:
-            projects = await list_projects_with_lists(ctx.session, ctx.principal)
+            projects = await list_reachable_projects(ctx.session, ctx.principal)
+            roles = await effective_project_roles(ctx.session, ctx.principal, projects)
             return ProjectList(
                 projects=[
-                    ProjectInfo(id=project.id, name=project.name, description=project.description)
+                    ProjectInfo(
+                        id=project.id,
+                        name=project.name,
+                        description=project.description,
+                        role=roles.get(project.id),
+                    )
                     for project in projects
                 ]
             )
