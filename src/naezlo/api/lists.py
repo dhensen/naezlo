@@ -4,7 +4,9 @@ Access follows the caller's role on the list and the list mode (`list_access` in
 `naezlo.permissions`): reading needs viewer, changing editor (admin when the list is
 AI-only), deleting admin. Creating needs editor on the project; the index of a project gives
 the lists the caller can see. Anyone who can read a list chooses how its page is shown to
-them (`PUT /api/lists/{id}/display`); `ListOut.display` is the caller's own choice.
+them (`PUT /api/lists/{id}/display`); `ListOut.display` is the caller's own choice. Its
+editors set its background; where allowed, each person chooses their own
+(`PUT /api/lists/{id}/my-background`, see `naezlo.services.backgrounds`).
 """
 
 import uuid
@@ -15,6 +17,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from naezlo.api.backgrounds import MyBackgroundIn
 from naezlo.api.deps import (
     ListAdminContextDep,
     ListContextDep,
@@ -24,9 +27,17 @@ from naezlo.api.deps import (
 )
 from naezlo.db import SessionDep
 from naezlo.errors import NotFoundError
-from naezlo.models import ListDisplay, ListMode, NewItemsAt, Project, ProjectRole, TodoList
+from naezlo.models import ListDisplay, ListMode, NewItemsAt, Project, ProjectRole, TodoList, User
 from naezlo.permissions import ListAccess, ListAction, list_access, list_accesses
 from naezlo.principals import Principal
+from naezlo.services.backgrounds import (
+    Background,
+    BackgroundView,
+    background_of,
+    choose_list_background,
+    forget_list_background,
+    list_background_views,
+)
 from naezlo.services.items import count_items
 from naezlo.services.list_displays import list_display, list_displays, set_list_display
 from naezlo.services.lists import (
@@ -60,8 +71,14 @@ class ListPatch(BaseModel):
     mode: ListMode | None = None
     assignment_required: bool | None = None
     new_items_at: NewItemsAt | None = None
+    # The list's own background, over the project's; null: the same as the project.
+    background: Background | None = None
+    # With its own background: whether each person may choose their own for the list's page.
+    allow_personal_background: bool | None = None
 
-    @field_validator("name", "mode", "assignment_required", "new_items_at")
+    @field_validator(
+        "name", "mode", "assignment_required", "new_items_at", "allow_personal_background"
+    )
     @classmethod
     def _is_not_null(cls, value: object) -> object:
         # Runs only when the field is sent: leaving it out is fine, null is not a value.
@@ -94,6 +111,16 @@ class ListOut(BaseModel):
     # the list mode together): what the UI may offer.
     role: ProjectRole
     actions: list[ListAction]
+    # The list's own background (null: it follows its project) and, with one, whether each
+    # person may choose their own.
+    background: Background | None
+    allow_personal_background: bool
+    # What the caller sees behind the list's page: their own choice where allowed, else the
+    # list's background, else the project's (see `naezlo.services.backgrounds`).
+    effective_background: Background | None
+    # Whether the caller may choose their own background for the list, and whether they did.
+    personal_background_allowed: bool
+    has_personal_background: bool
     created_by: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
@@ -115,6 +142,7 @@ def _list_out(
     access: ListAccess,
     open_item_count: int,
     display: ListDisplay,
+    background: BackgroundView,
 ) -> ListOut:
     return ListOut(
         id=todo_list.id,
@@ -131,14 +159,33 @@ def _list_out(
         open_item_count=open_item_count,
         role=access.role,
         actions=access.actions,
+        background=background_of(todo_list),
+        allow_personal_background=todo_list.allow_personal_background,
+        effective_background=background.effective,
+        personal_background_allowed=background.personal_allowed,
+        has_personal_background=background.has_personal,
         created_by=todo_list.created_by,
         created_at=todo_list.created_at,
         updated_at=todo_list.updated_at,
     )
 
 
-async def _open_item_count(session: AsyncSession, todo_list: TodoList) -> int:
-    return (await count_items(session, [todo_list.id]))[todo_list.id].open
+async def _one_out(
+    session: AsyncSession,
+    user: User,
+    todo_list: TodoList,
+    project: Project,
+    access: ListAccess,
+) -> ListOut:
+    views = await list_background_views(session, user.id, project, [todo_list])
+    return _list_out(
+        todo_list,
+        project,
+        access,
+        (await count_items(session, [todo_list.id]))[todo_list.id].open,
+        await list_display(session, user.id, todo_list.id),
+        views[todo_list.id],
+    )
 
 
 @project_router.get("")
@@ -148,6 +195,7 @@ async def list_lists_route(ctx: ProjectListsContextDep, session: SessionDep) -> 
     list_ids = [todo_list.id for todo_list in ctx.todo_lists]
     counts = await count_items(session, list_ids)
     displays = await list_displays(session, ctx.user.id, list_ids)
+    backgrounds = await list_background_views(session, ctx.user.id, ctx.project, ctx.todo_lists)
     return [
         _list_out(
             todo_list,
@@ -155,6 +203,7 @@ async def list_lists_route(ctx: ProjectListsContextDep, session: SessionDep) -> 
             accesses[todo_list.id],
             counts[todo_list.id].open,
             displays[todo_list.id],
+            backgrounds[todo_list.id],
         )
         for todo_list in ctx.todo_lists
         if todo_list.id in accesses
@@ -179,18 +228,12 @@ async def create_list_route(
     if access is None:
         # Cannot happen for a user who may create lists here; never answer without a role.
         raise NotFoundError("List not found")
-    return _list_out(todo_list, ctx.project, access, 0, ListDisplay.STANDARD)
+    return await _one_out(session, ctx.user, todo_list, ctx.project, access)
 
 
 @router.get("")
 async def get_list_route(ctx: ListContextDep, session: SessionDep) -> ListOut:
-    return _list_out(
-        ctx.todo_list,
-        ctx.project,
-        ctx.access,
-        await _open_item_count(session, ctx.todo_list),
-        await list_display(session, ctx.user.id, ctx.todo_list.id),
-    )
+    return await _one_out(session, ctx.user, ctx.todo_list, ctx.project, ctx.access)
 
 
 @router.patch("")
@@ -207,16 +250,32 @@ async def update_list_route(
         mode=body.mode,
         assignment_required=body.assignment_required,
         new_items_at=body.new_items_at,
+        background=body.background,
+        set_background="background" in body.model_fields_set,
+        allow_personal_background=body.allow_personal_background,
+        organization_id=ctx.project.organization_id,
     )
     # A new mode changes what the caller may do from here on.
     access = replace(ctx.access, mode=todo_list.mode)
-    return _list_out(
-        todo_list,
-        ctx.project,
-        access,
-        await _open_item_count(session, todo_list),
-        await list_display(session, ctx.user.id, todo_list.id),
-    )
+    return await _one_out(session, ctx.user, todo_list, ctx.project, access)
+
+
+@router.put("/my-background")
+async def choose_my_list_background_route(
+    body: MyBackgroundIn, ctx: ListContextDep, session: SessionDep
+) -> ListOut:
+    """Choose your own background for the list's page, where the list (or its project, when
+    the list has no background of its own) allows that (403 `personal_background_not_allowed`
+    otherwise). Nobody else sees it; reading the list is enough."""
+    await choose_list_background(session, ctx.user.id, ctx.todo_list, ctx.project, body.background)
+    return await _one_out(session, ctx.user, ctx.todo_list, ctx.project, ctx.access)
+
+
+@router.delete("/my-background")
+async def forget_my_list_background_route(ctx: ListContextDep, session: SessionDep) -> ListOut:
+    """Go back to the background the list (or its project) has for everyone."""
+    await forget_list_background(session, ctx.user.id, ctx.todo_list)
+    return await _one_out(session, ctx.user, ctx.todo_list, ctx.project, ctx.access)
 
 
 @router.put("/display")

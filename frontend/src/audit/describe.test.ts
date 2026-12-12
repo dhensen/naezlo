@@ -98,6 +98,17 @@ test('changes: the fields of an update with the old and the new value', () => {
   expect(eventChanges(newItems)).toEqual([
     { field: 'new_items_at', label: 'New items go', old: 'At the bottom', new: 'At the top' },
   ])
+  const background = auditEvent(BACKLOG, 'list.updated', {
+    name: 'Backlog',
+    changes: {
+      background: { old: 'sunset-gradient', new: 'image:0190a000-0000-7000-8000-0000000000f1' },
+      allow_personal_background: { old: false, new: true },
+    },
+  })
+  expect(eventChanges(background)).toEqual([
+    { field: 'background', label: 'Background', old: 'Sunset', new: 'an uploaded image' },
+    { field: 'allow_personal_background', label: 'Own backgrounds', old: 'off', new: 'on' },
+  ])
 
   const moved = auditEvent(BACKLOG, 'item.moved', { title: 'Buy milk', changes: { position: { old: 3, new: 1 } } })
   expect(eventChanges(moved)).toEqual([{ field: 'position', label: 'Position', old: '3', new: '1' }])

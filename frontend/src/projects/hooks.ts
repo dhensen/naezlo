@@ -63,11 +63,17 @@ export function useUpdateProject(project: Project) {
   return useMutation({
     mutationFn: (body: Schemas['ProjectPatch']) =>
       unwrap(api.PATCH('/api/projects/{project_id}', { params: { path: { project_id: project.id } }, body })),
-    onSuccess: (updated) => {
+    onSuccess: async (updated, body) => {
       queryClient.setQueryData(projectKey(updated.id), updated)
       queryClient.setQueryData<Project[]>(projectsKey(updated.organization_id), (projects) =>
         projects?.map((candidate) => (candidate.id === updated.id ? updated : candidate)),
       )
+      // The lists without a background of their own follow the project's.
+      if ('background' in body || 'allow_personal_background' in body) {
+        await queryClient.cancelQueries({ queryKey: ['lists'] })
+        void queryClient.invalidateQueries({ queryKey: ['lists'] })
+        void queryClient.invalidateQueries({ queryKey: projectListsKey(updated.id) })
+      }
     },
   })
 }

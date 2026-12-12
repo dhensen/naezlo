@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from naezlo.db import Base, TimestampMixin, UUIDPrimaryKeyMixin, value_enum
+from naezlo.models.background import BackgroundColumns, one_background
 
 
 class ListMode(enum.StrEnum):
@@ -24,9 +25,9 @@ class NewItemsAt(enum.StrEnum):
     TOP = "top"
 
 
-class TodoList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class TodoList(BackgroundColumns, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "todo_lists"
-    __table_args__ = (Index("ix_todo_lists_project_id", "project_id"),)
+    __table_args__ = (Index("ix_todo_lists_project_id", "project_id"), one_background())
 
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(200))
@@ -48,4 +49,10 @@ class TodoList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # The user who created the list; empty when that user no longer exists.
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
+    )
+    # The list's own background, over the project's; none: the list follows its project, also
+    # in whether people may choose their own. With its own background, this says whether they
+    # may.
+    allow_personal_background: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
     )

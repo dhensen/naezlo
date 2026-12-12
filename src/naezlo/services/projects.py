@@ -22,6 +22,13 @@ from naezlo.models import (
 from naezlo.permissions import accessible_lists, reachable_projects, visible_projects
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
+from naezlo.services.backgrounds import (
+    Background,
+    background_of,
+    describe,
+    put_background,
+    require_usable,
+)
 
 
 def _clean_description(description: str | None) -> str | None:
@@ -110,6 +117,15 @@ async def create_project(
     return project
 
 
+def _audited_fields(project: Project) -> dict[str, object]:
+    return {
+        "name": project.name,
+        "description": project.description,
+        "background": describe(background_of(project)),
+        "allow_personal_background": project.allow_personal_background,
+    }
+
+
 async def update_project(
     session: AsyncSession,
     principal: Principal,
@@ -118,17 +134,27 @@ async def update_project(
     name: str | None = None,
     description: str | None = None,
     set_description: bool = False,
+    background: Background | None = None,
+    set_background: bool = False,
+    allow_personal_background: bool | None = None,
 ) -> Project:
-    """Change the name (when given) and the description (when `set_description`; None clears it)."""
-    old = {"name": project.name, "description": project.description}
+    """Change the name and whether people may choose their own background (when given), the
+    description (when `set_description`; None clears it) and the background (when
+    `set_background`; None removes it). 422 for an image of another organization."""
+    old = _audited_fields(project)
     if name is not None:
         project.name = name.strip()
     if set_description:
         project.description = _clean_description(description)
+    if set_background:
+        await require_usable(session, project.organization_id, background)
+        put_background(project, background)
+    if allow_personal_background is not None:
+        project.allow_personal_background = allow_personal_background
     await session.flush()
     # updated_at is set by the database.
     await session.refresh(project)
-    changed = changes(old, {"name": project.name, "description": project.description})
+    changed = changes(old, _audited_fields(project))
     if changed:
         await record_event(
             session,

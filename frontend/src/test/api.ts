@@ -78,6 +78,11 @@ export function project(
     role: 'admin',
     default_list_mode: 'human_only',
     open_item_count: 0,
+    background: null,
+    allow_personal_background: false,
+    effective_background: null,
+    personal_background_allowed: false,
+    has_personal_background: false,
     ...overrides,
   }
 }
@@ -104,6 +109,11 @@ export function todoList(
     open_item_count: 0,
     role: 'admin',
     actions: ['read', 'change_items', 'comment', 'edit_list', 'administer'],
+    background: null,
+    allow_personal_background: false,
+    effective_background: null,
+    personal_background_allowed: false,
+    has_personal_background: false,
     created_by: ADA.user.id,
     created_at: '2026-11-01T10:00:00Z',
     updated_at: '2026-11-01T10:00:00Z',

@@ -6,6 +6,12 @@ package to fill `Base.metadata`.
 
 from naezlo.models.agent import Agent
 from naezlo.models.audit_event import AuditAction, AuditEvent
+from naezlo.models.background import (
+    BackgroundImage,
+    BackgroundPreset,
+    ListBackgroundChoice,
+    ProjectBackgroundChoice,
+)
 from naezlo.models.invitation import Invitation, InvitationRole
 from naezlo.models.item import Item, ItemStatus
 from naezlo.models.item_comment import ItemComment
@@ -29,11 +35,14 @@ __all__ = [
     "Agent",
     "AuditAction",
     "AuditEvent",
+    "BackgroundImage",
+    "BackgroundPreset",
     "Invitation",
     "InvitationRole",
     "Item",
     "ItemComment",
     "ItemStatus",
+    "ListBackgroundChoice",
     "ListDisplay",
     "ListDisplayChoice",
     "ListGrant",
@@ -52,6 +61,7 @@ __all__ = [
     "PendingProjectGrant",
     "PrincipalKind",
     "Project",
+    "ProjectBackgroundChoice",
     "ProjectGrant",
     "ProjectRole",
     "TodoList",

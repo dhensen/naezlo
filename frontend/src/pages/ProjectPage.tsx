@@ -1,13 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError } from '../api/client'
+import type { Schemas } from '../api/client'
+import { sameBackground } from '../backgrounds/presets'
 import { ActivityLog } from '../components/ActivityLog'
+import { Backdrop } from '../components/Backdrop'
+import { BackgroundPicker } from '../components/BackgroundPicker'
+import type { PickerValue } from '../components/BackgroundPicker'
 import { Dialog, DIALOG_CANCEL, DIALOG_DANGER, DIALOG_INPUT, DIALOG_LABEL, DIALOG_SUBMIT } from '../components/Dialog'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { DeleteListDialog, EditListDialog, NewListDialog } from '../components/ListDialogs'
 import { ModeBadge } from '../components/ModeBadge'
+import { MyProjectBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ShareProjectDialog } from '../components/ShareDialogs'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { listAllows } from '../lists/hooks'
@@ -45,7 +51,7 @@ export function ProjectPage() {
 
 function ProjectView({ organization, projectId }: { organization: Organization; projectId: string }) {
   const project = useProject(projectId)
-  const [dialog, setDialog] = useState<'edit' | 'share' | 'delete' | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'share' | 'delete' | 'background' | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
 
   const notFound =
@@ -83,8 +89,9 @@ function ProjectView({ organization, projectId }: { organization: Organization; 
   // So is the audit log; everyone else has no tabs at all.
   const tab = canDelete && searchParams.get('tab') === 'activity' ? 'activity' : 'lists'
   const lists = <ListsSection project={current} organization={organization} />
+  const ownBackground = current.personal_background_allowed
 
-  return (
+  const page = (
     <main className="flex w-full max-w-3xl flex-1 flex-col gap-6 mx-auto p-4 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
@@ -93,8 +100,13 @@ function ProjectView({ organization, projectId }: { organization: Organization; 
             <p className="break-words whitespace-pre-line text-ink-600">{current.description}</p>
           )}
         </div>
-        {(canEdit || canDelete) && (
-          <div className="flex shrink-0 gap-2">
+        {(canEdit || canDelete || ownBackground) && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {ownBackground && (
+              <button type="button" className={HEADER_BUTTON} onClick={() => setDialog('background')}>
+                My background
+              </button>
+            )}
             {canEdit && (
               <button type="button" className={HEADER_BUTTON} onClick={() => setDialog('edit')}>
                 Edit
@@ -131,8 +143,10 @@ function ProjectView({ organization, projectId }: { organization: Organization; 
       {dialog === 'delete' && (
         <DeleteProjectDialog project={current} organization={organization} onClose={() => setDialog(null)} />
       )}
+      {dialog === 'background' && <MyProjectBackgroundDialog project={current} onClose={() => setDialog(null)} />}
     </main>
   )
+  return <Backdrop background={current.effective_background}>{page}</Backdrop>
 }
 
 /** The project's audit log; an event of a list that still exists names that list. */
@@ -253,13 +267,22 @@ function EditProjectDialog({ project, onClose }: { project: Project; onClose: ()
   const update = useUpdateProject(project)
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
+  const [background, setBackground] = useState<PickerValue>(project.background ?? 'none')
+  const [allowPersonal, setAllowPersonal] = useState(project.allow_personal_background)
+  const allowId = useId()
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    update.mutate(
-      { name, description: description.trim() === '' ? null : description },
-      { onSuccess: onClose },
-    )
+    const body: Schemas['ProjectPatch'] = { name, description: description.trim() === '' ? null : description }
+    // Only a change of the background is sent: it is in the activity log.
+    const chosen = typeof background === 'string' ? null : background
+    if (!sameBackground(chosen, project.background)) {
+      body.background = chosen
+    }
+    if (allowPersonal !== project.allow_personal_background) {
+      body.allow_personal_background = allowPersonal
+    }
+    update.mutate(body, { onSuccess: onClose })
   }
 
   return (
@@ -290,6 +313,30 @@ function EditProjectDialog({ project, onClose }: { project: Project; onClose: ()
             className={DIALOG_INPUT}
           />
         </label>
+        <BackgroundPicker
+          organizationId={project.organization_id}
+          value={background}
+          onChange={setBackground}
+          plainOptions={[{ value: 'none', label: 'None' }]}
+        />
+        <div className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            id={allowId}
+            checked={allowPersonal}
+            onChange={(event) => setAllowPersonal(event.target.checked)}
+            aria-describedby={`${allowId}-explanation`}
+            className="mt-1"
+          />
+          <div className="flex min-w-0 flex-col">
+            <label htmlFor={allowId} className="text-sm font-medium text-ink-900">
+              Everyone may choose their own background
+            </label>
+            <p id={`${allowId}-explanation`} className="text-xs text-ink-600">
+              For this page and the lists without a background of their own. Only they see it.
+            </p>
+          </div>
+        </div>
         <ErrorMessage error={update.error} />
         <div className="flex justify-end gap-2">
           <button type="button" className={DIALOG_CANCEL} onClick={onClose}>

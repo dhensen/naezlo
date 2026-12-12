@@ -23,6 +23,13 @@ from naezlo.models import (
 from naezlo.permissions import accessible_lists, visible_lists
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
+from naezlo.services.backgrounds import (
+    Background,
+    background_of,
+    describe,
+    put_background,
+    require_usable,
+)
 
 # The accepted name and description of a list (the API and the MCP tools); todo_lists.name
 # holds 200 characters.
@@ -123,6 +130,8 @@ def _audited_fields(todo_list: TodoList) -> dict[str, object]:
         "mode": todo_list.mode,
         "assignment_required": todo_list.assignment_required,
         "new_items_at": todo_list.new_items_at,
+        "background": describe(background_of(todo_list)),
+        "allow_personal_background": todo_list.allow_personal_background,
     }
 
 
@@ -137,9 +146,15 @@ async def update_list(
     mode: ListMode | None = None,
     assignment_required: bool | None = None,
     new_items_at: NewItemsAt | None = None,
+    background: Background | None = None,
+    set_background: bool = False,
+    allow_personal_background: bool | None = None,
+    organization_id: uuid.UUID | None = None,
 ) -> TodoList:
-    """Change the name, the mode, whether assignment is required and where new items go (when
-    given) and the description (when `set_description`; None clears it)."""
+    """Change the name, the mode, whether assignment is required, where new items go and
+    whether people may choose their own background (when given), the description (when
+    `set_description`; None clears it) and the background (when `set_background`; None: the
+    project's). An image must be one of `organization_id` (422 otherwise)."""
     old = _audited_fields(todo_list)
     if name is not None:
         todo_list.name = name.strip()
@@ -151,6 +166,13 @@ async def update_list(
         todo_list.assignment_required = assignment_required
     if new_items_at is not None:
         todo_list.new_items_at = new_items_at
+    if set_background:
+        if background is not None:
+            assert organization_id is not None, "an image is checked against the organization"
+            await require_usable(session, organization_id, background)
+        put_background(todo_list, background)
+    if allow_personal_background is not None:
+        todo_list.allow_personal_background = allow_personal_background
     await session.flush()
     # updated_at is set by the database.
     await session.refresh(todo_list)

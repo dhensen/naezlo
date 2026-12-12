@@ -6,12 +6,14 @@ import { ApiError } from '../api/client'
 import { useMe } from '../auth/hooks'
 import { ActivityLog } from '../components/ActivityLog'
 import { Avatar } from '../components/Avatar'
+import { Backdrop } from '../components/Backdrop'
 import { useBarePage } from '../components/barePage'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { EditListDialog } from '../components/ListDialogs'
 import { FocusItem } from '../components/FocusItem'
 import { ItemComments, ItemHistory, ItemLinks } from '../components/ItemDetails'
 import { ModeBadge, ModeIcon } from '../components/ModeBadge'
+import { MyListBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { useDroppedOrder, useSortableRow } from '../components/sortable'
 import { SortableItems } from '../components/SortableItems'
@@ -64,6 +66,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const projects = useProjects(organization.id)
   const [sharing, setSharing] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [choosingBackground, setChoosingBackground] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   // In the focus display: whether the user asked for the whole list (and the page around it).
   // A link to an item (`?item=<id>`) shows the whole list, with that item's details open.
@@ -147,7 +150,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
   // Someone with a grant on the list alone cannot open the project: no link for them.
   const projectIsVisible = projects.data?.some((project) => project.id === current.project_id) ?? false
 
-  return (
+  const page = (
     <main
       className={`flex w-full max-w-3xl flex-1 flex-col gap-5 mx-auto p-4 sm:px-8 sm:py-8 ${
         current.display === 'dyslexia' ? 'easy-read' : ''
@@ -196,7 +199,11 @@ function ListView({ organization, listId }: { organization: Organization; listId
                 Share
               </button>
             )}
-            <ListMenu list={current} onDisplayChosen={() => setAllShown(false)} />
+            <ListMenu
+              list={current}
+              onDisplayChosen={() => setAllShown(false)}
+              onChooseBackground={() => setChoosingBackground(true)}
+            />
           </div>
         </div>
         {current.description !== null && !bare && (
@@ -222,8 +229,10 @@ function ListView({ organization, listId }: { organization: Organization; listId
       )}
       {sharing && <ShareListDialog list={current} onClose={() => setSharing(false)} />}
       {editing && <EditListDialog list={current} onClose={() => setEditing(false)} />}
+      {choosingBackground && <MyListBackgroundDialog list={current} onClose={() => setChoosingBackground(false)} />}
     </main>
   )
+  return <Backdrop background={current.effective_background}>{page}</Backdrop>
 }
 
 const TEXT_INPUT =
@@ -233,12 +242,20 @@ const ROW_BUTTON_SIZE = 'inline-flex min-h-9 min-w-9 items-center justify-center
 const SMALL_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900 disabled:text-ink-300 disabled:hover:bg-transparent sm:size-8 sm:p-0 sm:text-ink-500`
 // The same with words in it, which need their room.
 const SMALL_TEXT_BUTTON = `${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900`
+interface ListMenuProps {
+  list: TodoList
+  onDisplayChosen: () => void
+  /** "Background…": the user's own background, where the list allows one. */
+  onChooseBackground: () => void
+}
+
 /**
  * The "⋯" menu of the list's page. It holds the display: how the page is shown to the user,
- * their own choice, which nobody else sees. Everyone who can read the list gets it, readers
- * included, also on the bare page of the focus display (it is the way back out).
+ * their own choice, which nobody else sees, and where allowed their own background. Everyone
+ * who can read the list gets it, readers included, also on the bare page of the focus display
+ * (it is the way back out).
  */
-function ListMenu({ list, onDisplayChosen }: { list: TodoList; onDisplayChosen: () => void }) {
+function ListMenu({ list, onDisplayChosen, onChooseBackground }: ListMenuProps) {
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -306,6 +323,20 @@ function ListMenu({ list, onDisplayChosen }: { list: TodoList; onDisplayChosen: 
             ))}
             <p className="px-2 pt-1.5 pb-1 text-xs text-ink-500">Only you see this choice.</p>
           </fieldset>
+          {list.personal_background_allowed && (
+            <div className="mt-1 border-t border-ink-100 pt-1">
+              <button
+                type="button"
+                className="flex min-h-9 w-full items-center rounded-lg px-2 py-2 text-left text-sm font-medium text-ink-900 hover:bg-ink-50"
+                onClick={() => {
+                  setOpen(false)
+                  onChooseBackground()
+                }}
+              >
+                Background…
+              </button>
+            </div>
+          )}
         </div>
       )}
       {setDisplay.error && (

@@ -181,6 +181,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backgrounds/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Background Route
+         * @description The image, for members of its organization (404 for anyone else).
+         */
+        get: operations["read_background_route_api_backgrounds__image_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/comments/{comment_id}": {
         parameters: {
             query?: never;
@@ -494,6 +514,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lists/{list_id}/my-background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose My List Background Route
+         * @description Choose your own background for the list's page, where the list (or its project, when
+         *     the list has no background of its own) allows that (403 `personal_background_not_allowed`
+         *     otherwise). Nobody else sees it; reading the list is enough.
+         */
+        put: operations["choose_my_list_background_route_api_lists__list_id__my_background_put"];
+        post?: never;
+        /**
+         * Forget My List Background Route
+         * @description Go back to the background the list (or its project) has for everyone.
+         */
+        delete: operations["forget_my_list_background_route_api_lists__list_id__my_background_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -635,6 +681,28 @@ export interface paths {
         head?: never;
         /** Update Agent Route */
         patch: operations["update_agent_route_api_orgs__org_id__agents__agent_id__patch"];
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/backgrounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Background Route
+         * @description Upload an image for a background: PNG, JPEG or WebP (told by its content, not its name),
+         *     at most 5 MB (413 `image_too_large`; 415 `unsupported_image` for anything else). Any member
+         *     may upload; the image then belongs to the organization.
+         */
+        post: operations["upload_background_route_api_orgs__org_id__backgrounds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/orgs/{org_id}/events": {
@@ -889,6 +957,31 @@ export interface paths {
         /** Create List Route */
         post: operations["create_list_route_api_projects__project_id__lists_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/my-background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose My Project Background Route
+         * @description Choose your own background for the project's page, where its editors allow that
+         *     (403 `personal_background_not_allowed` otherwise). Nobody else sees it.
+         */
+        put: operations["choose_my_project_background_route_api_projects__project_id__my_background_put"];
+        post?: never;
+        /**
+         * Forget My Project Background Route
+         * @description Go back to the background the project's editors chose.
+         */
+        delete: operations["forget_my_project_background_route_api_projects__project_id__my_background_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1175,6 +1268,26 @@ export interface components {
             /** Scope */
             scope: string;
         };
+        /** BackgroundImageOut */
+        BackgroundImageOut: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * BackgroundPreset
+         * @description The palette. The frontend draws each one (`frontend/src/backgrounds/presets.ts` and the
+         *     `backdrop-<id>` classes in `index.css`), in a light and a dark version. The database keeps
+         *     the id as text, so a new colour needs no migration.
+         * @enum {string}
+         */
+        BackgroundPreset: "sky" | "mint" | "sand" | "rose" | "lavender" | "peach" | "sage" | "stone" | "dawn-gradient" | "sunset-gradient" | "ocean-gradient" | "meadow-gradient" | "berry-gradient" | "dusk-gradient";
         /**
          * CommentAuthorOut
          * @description Who wrote a comment: their name as it is now, or as it was when they wrote it once they
@@ -1317,6 +1430,22 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * ImageBackground
+         * @description An image uploaded to the organization (`POST /api/orgs/{org_id}/backgrounds`).
+         */
+        ImageBackground: {
+            /**
+             * Image Id
+             * Format: uuid
+             */
+            image_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "image";
         };
         /** InvitationIn */
         InvitationIn: {
@@ -1581,8 +1710,12 @@ export interface components {
         ListOut: {
             /** Actions */
             actions: components["schemas"]["ListAction"][];
+            /** Allow Personal Background */
+            allow_personal_background: boolean;
             /** Assignment Required */
             assignment_required: boolean;
+            /** Background */
+            background: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
             /**
              * Created At
              * Format: date-time
@@ -1593,6 +1726,10 @@ export interface components {
             /** Description */
             description: string | null;
             display: components["schemas"]["ListDisplay"];
+            /** Effective Background */
+            effective_background: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
+            /** Has Personal Background */
+            has_personal_background: boolean;
             /**
              * Id
              * Format: uuid
@@ -1609,6 +1746,8 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+            /** Personal Background Allowed */
+            personal_background_allowed: boolean;
             /** Position */
             position: number;
             /**
@@ -1630,8 +1769,12 @@ export interface components {
          * @description Only the fields that are sent change. `description: null` removes the description.
          */
         ListPatch: {
+            /** Allow Personal Background */
+            allow_personal_background?: boolean | null;
             /** Assignment Required */
             assignment_required?: boolean | null;
+            /** Background */
+            background?: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
             /** Description */
             description?: string | null;
             mode?: components["schemas"]["ListMode"] | null;
@@ -1708,6 +1851,15 @@ export interface components {
          * @enum {string}
          */
         MembershipRole: "owner" | "admin" | "member";
+        /**
+         * MyBackgroundIn
+         * @description The caller's own background for a page (`PUT .../my-background` of a project or a
+         *     list); null: no background for them.
+         */
+        MyBackgroundIn: {
+            /** Background */
+            background: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
+        };
         /** MyOrganizationOut */
         MyOrganizationOut: {
             /**
@@ -1733,6 +1885,18 @@ export interface components {
             name: string;
         };
         /**
+         * PresetBackground
+         * @description A colour or gradient of the palette.
+         */
+        PresetBackground: {
+            id: components["schemas"]["BackgroundPreset"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "preset";
+        };
+        /**
          * PrincipalKind
          * @description The two kinds of actor. `naezlo.principals.Principal` carries one.
          * @enum {string}
@@ -1747,6 +1911,10 @@ export interface components {
         };
         /** ProjectOut */
         ProjectOut: {
+            /** Allow Personal Background */
+            allow_personal_background: boolean;
+            /** Background */
+            background: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
             /**
              * Created At
              * Format: date-time
@@ -1757,6 +1925,10 @@ export interface components {
             default_list_mode: components["schemas"]["ListMode"];
             /** Description */
             description: string | null;
+            /** Effective Background */
+            effective_background: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
+            /** Has Personal Background */
+            has_personal_background: boolean;
             /**
              * Id
              * Format: uuid
@@ -1771,6 +1943,8 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+            /** Personal Background Allowed */
+            personal_background_allowed: boolean;
             role: components["schemas"]["ProjectRole"];
             /**
              * Updated At
@@ -1783,6 +1957,10 @@ export interface components {
          * @description Only the fields that are sent change. `description: null` removes the description.
          */
         ProjectPatch: {
+            /** Allow Personal Background */
+            allow_personal_background?: boolean | null;
+            /** Background */
+            background?: (components["schemas"]["PresetBackground"] | components["schemas"]["ImageBackground"]) | null;
             /** Description */
             description?: string | null;
             /** Name */
@@ -2105,6 +2283,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    read_background_route_api_backgrounds__image_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -2877,6 +3086,72 @@ export interface operations {
             };
         };
     };
+    choose_my_list_background_route_api_lists__list_id__my_background_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyBackgroundIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_my_list_background_route_api_lists__list_id__my_background_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_me_api_me_get: {
         parameters: {
             query?: never;
@@ -3232,6 +3507,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_background_route_api_orgs__org_id__backgrounds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description A PNG, JPEG or WebP image of at most 5 MB
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundImageOut"];
                 };
             };
             /** @description Validation Error */
@@ -3915,6 +4231,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_my_project_background_route_api_projects__project_id__my_background_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyBackgroundIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_my_project_background_route_api_projects__project_id__my_background_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
                 };
             };
             /** @description Validation Error */
