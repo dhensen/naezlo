@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { chooseAction, signIn } from './helpers.ts'
 
 // Subtasks of an item: added, put in another order, completed and deleted, on a wide screen and
 // on a phone.
@@ -66,13 +66,9 @@ for (const viewport of [
       await signIn(page)
       const listId = await openList(page)
       const subtasks = page.getByRole('list', { name: 'Subtasks of Plan the party' })
-      const titles = subtasks.getByRole('button', { name: /^Edit title of / })
+      const titles = subtasks.getByRole('button', { name: /^Details of / })
 
-      if (phone) {
-        await page.getByRole('button', { name: 'More actions for Plan the party' }).click()
-        await picture(page, 'subtasks-actions')
-      }
-      await page.getByRole('button', { name: 'Add a subtask to Plan the party' }).click()
+      await chooseAction(page, 'Plan the party', 'Add a subtask')
       const field = page.getByRole('textbox', { name: 'New subtask of Plan the party' })
       for (const title of ['Bake a cake', 'Invite the neighbours and everyone from the choir', 'Make a playlist']) {
         await field.fill(title)
@@ -100,6 +96,12 @@ for (const viewport of [
       ]
       await expect.poll(() => stored(page, listId)).toEqual(order)
       await page.reload()
+      // On a phone the steps of an item are folded at first.
+      const steps = page.getByRole('button', { name: /^Subtasks of Plan the party: / })
+      await expect(steps).toHaveAttribute('aria-expanded', String(!phone))
+      if (phone) {
+        await steps.click()
+      }
       await expect(titles).toHaveText(['Bake a cake', 'Make a playlist', /^Invite/])
 
       await page.getByRole('checkbox', { name: 'Mark Bake a cake as done' }).click()
@@ -116,6 +118,9 @@ for (const viewport of [
       await page.getByRole('button', { name: 'Complete all' }).click()
       await page.getByRole('button', { name: 'Done (1)' }).click()
       const done = page.getByRole('list', { name: 'Done items' })
+      if (phone) {
+        await steps.click()
+      }
       await expect(done.getByRole('list', { name: 'Subtasks of Plan the party' })).toBeVisible()
       await expect(page.getByText('4 of 5 done')).toBeVisible()
       await savedDone(page, listId, 4)
@@ -124,14 +129,11 @@ for (const viewport of [
       // Reopening a subtask brings the item back.
       await page.getByRole('checkbox', { name: 'Mark Make a playlist as done' }).click()
       const open = page.getByRole('list', { name: 'Open items' })
-      await expect(open.getByRole('button', { name: 'Edit title of Plan the party' })).toBeVisible()
+      await expect(open.getByRole('button', { name: 'Details of Plan the party' })).toBeVisible()
       await expect(page.getByText('2 of 5 done')).toBeVisible()
       await savedDone(page, listId, 2)
 
-      if (phone) {
-        await page.getByRole('button', { name: 'More actions for Plan the party' }).click()
-      }
-      await page.getByRole('button', { name: 'Delete Plan the party' }).click()
+      await chooseAction(page, 'Plan the party', 'Delete')
       await page.getByRole('button', { name: 'Yes, delete with 3 subtasks' }).click()
       await expect.poll(() => stored(page, listId)).toEqual(['Do taxes'])
     })

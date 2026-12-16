@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { closeItem, openItem, signIn } from './helpers.ts'
 
 interface Me {
   organizations: { id: string; slug: string }[]
@@ -47,10 +47,12 @@ test('item changes show up in the Activity tab of the list and of the project, n
     await input.fill(title)
     await saved(page, 'POST', () => input.press('Enter'))
   }
+  await openItem(page, 'Buy milk')
   await page.getByRole('button', { name: 'Edit title of Buy milk' }).click()
   const title = page.getByRole('textbox', { name: 'Title' })
   await title.fill('Buy oat milk')
   await saved(page, 'PATCH', () => title.press('Enter'))
+  await closeItem(page)
   await saved(page, 'PATCH', () => page.getByRole('checkbox', { name: 'Mark Bake bread as done' }).click())
 
   // The list's log: the newest change on top, the creation of the list at the bottom.

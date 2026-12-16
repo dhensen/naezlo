@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { openItem, signIn } from './helpers.ts'
 
 // Fields in an item's details: the due date, and the agent session (where the agent session
 // that worked on the item can be resumed).
@@ -38,7 +38,8 @@ test('the agent session shows in the details and a person can change it', async 
   expect(commented.status()).toBe(201)
   await page.goto(path)
 
-  await page.getByRole('button', { name: 'Details of Write copy' }).click()
+  await openItem(page, 'Write copy')
+  await page.getByRole('button', { name: /^Added by/ }).click()
   const session = page.getByRole('group', { name: 'Agent session' })
   await expect(session).toContainText(RESUME)
   await expect(session.getByRole('button', { name: 'Copy agent session' })).toBeVisible()
@@ -52,7 +53,7 @@ test('the agent session shows in the details and a person can change it', async 
   expect((await saved).status()).toBe(200)
 
   await page.reload()
-  await page.getByRole('button', { name: 'Details of Write copy' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Added by/ }).click()
   await expect(page.getByRole('group', { name: 'Agent session' })).toContainText('https://claude.ai/code/session_1')
 })
 
@@ -74,8 +75,7 @@ test('a due date set in the details shows in the row and stays after a reload', 
   await page.reload()
   await expect(items.getByRole('img', { name: 'Due 15 Mar 2030' })).toBeVisible()
 
-  // A day that has passed: overdue while the item is open.
-  await page.getByRole('button', { name: 'Details of Write copy' }).click()
+  // A day that has passed: overdue while the item is open. (The address still names the item.)
   await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('2030-03-15')
   await page.getByLabel('Due date', { exact: true }).fill('2020-01-02')
   await page.getByLabel('Due date', { exact: true }).blur()
@@ -104,6 +104,7 @@ test.describe('on a phone', () => {
     await expect(page.getByLabel('Due date', { exact: true })).toHaveCSS('font-size', '16px')
     const clear = await page.getByRole('button', { name: 'Clear due date' }).boundingBox()
     expect(clear?.height).toBeGreaterThanOrEqual(36)
+    await page.getByRole('button', { name: /^Added by/ }).tap()
     await expect(page.getByRole('group', { name: 'Agent session' })).toBeVisible()
     const overflow = await page.evaluate<number>(
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',

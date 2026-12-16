@@ -124,8 +124,8 @@ test('"Copy link" copies the short link of the item on the app address', async (
   const user = userEvent.setup()
   renderApp(PAGE)
 
-  await user.click(await screen.findByRole('button', { name: 'Details of Bake bread' }))
-  const copy = screen.getByRole('button', { name: 'Copy link to Bake bread' })
+  await user.click(await screen.findByRole('button', { name: 'More actions for Bake bread' }))
+  const copy = screen.getByRole('button', { name: 'Copy link' })
   expect(copy).toHaveTextContent('Copy link')
   await user.click(copy)
 

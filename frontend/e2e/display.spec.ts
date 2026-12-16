@@ -75,7 +75,7 @@ for (const viewport of [
       await signIn(page)
       await openList(page, 'dyslexia')
 
-      const title = page.getByRole('button', { name: `Edit title of ${ITEMS[0]}` })
+      const title = page.getByRole('button', { name: `Details of ${ITEMS[0]}` })
       await expect(title).toBeVisible()
       await expect(title).toHaveCSS('font-family', /Atkinson Hyperlegible/)
       await expect(title).toHaveCSS('font-size', '20px')

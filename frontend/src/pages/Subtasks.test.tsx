@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import type { Schemas } from '../api/client'
 import { addSubtask, applyItemChange, moveAmongOpen, moveAmongSubtasks, workableItems } from '../items/hooks'
 import type { ItemChange } from '../items/hooks'
 import { ACME, ADA, ADA_IN_ORGS, BETA, item, json, mockApi, project, todoList } from '../test/api'
+import { chooseAction, openItem, openMenu } from '../test/items'
 import { renderApp } from '../test/render'
 
 // Subtasks: items with a parent, shown in the row of that item.
@@ -88,8 +89,8 @@ test('subtasks are shown under their item and can be hidden', async () => {
   // The done subtask stays with its open item: there is no "Done" section for it.
   expect(screen.queryByRole('button', { name: /^Done/ })).not.toBeInTheDocument()
   // A subtask has no subtasks.
-  expect(screen.getByRole('button', { name: 'Add a subtask to Party' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Add a subtask to Music' })).not.toBeInTheDocument()
+  expect(within(await openMenu('Party')).getByRole('button', { name: 'Add a subtask' })).toBeInTheDocument()
+  expect(within(await openMenu('Music')).queryByRole('button', { name: 'Add a subtask' })).not.toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Subtasks of Party: 1 of 2 done' }))
   expect(screen.queryByRole('list', { name: 'Subtasks of Party' })).not.toBeInTheDocument()
@@ -107,7 +108,7 @@ test('subtasks are added one after another', async () => {
   })
   renderApp(PAGE)
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Add a subtask to Party' }))
+  await chooseAction('Party', 'Add a subtask')
   const field = screen.getByRole('textbox', { name: 'New subtask of Party' })
   expect(field).toHaveFocus()
   await userEvent.type(field, 'Cake{Enter}Music{Enter}')
@@ -119,13 +120,12 @@ test('subtasks are added one after another', async () => {
     ]),
   )
   const subtasks = screen.getByRole('list', { name: 'Subtasks of Party' })
-  expect(within(subtasks).getAllByRole('button', { name: /^Edit title of/ }).map((each) => each.textContent)).toEqual([
+  expect(within(subtasks).getAllByRole('button', { name: /^Details of/ }).map((each) => each.textContent)).toEqual([
     'Cake',
     'Music',
   ])
   await userEvent.type(field, '{Escape}')
   expect(screen.queryByRole('textbox', { name: 'New subtask of Party' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Add a subtask to Party' })).toHaveFocus()
 })
 
 test('ticking an item with open subtasks asks, and completes the subtasks first', async () => {
@@ -170,7 +170,7 @@ test('deleting an item says that its subtasks go too', async () => {
   mockApi(routes(ALL))
   renderApp(PAGE)
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete Party' }))
+  await chooseAction('Party', 'Delete')
   expect(screen.getByRole('button', { name: 'Yes, delete with 2 subtasks' })).toBeInTheDocument()
 })
 
@@ -190,4 +190,30 @@ test('a link to a subtask opens its details', async () => {
 
   expect(await screen.findByRole('button', { name: 'Details of Music' })).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('button', { name: 'Details of Party' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('the opened item has its subtasks; an opened subtask leads back to its item', async () => {
+  mockApi(routes(ALL))
+  renderApp(PAGE)
+
+  const party = await openItem('Party')
+  const list = within(party).getByRole('list', { name: 'Subtasks of Party' })
+  await userEvent.click(within(list).getByRole('button', { name: 'Details of Music' }))
+  const music = await screen.findByRole('dialog', { name: 'Details of Music' })
+  expect(within(music).queryByRole('region', { name: 'Subtasks' })).not.toBeInTheDocument()
+
+  await userEvent.click(within(music).getByRole('button', { name: 'Party' }))
+  expect(await screen.findByRole('dialog', { name: 'Details of Party' })).toBeInTheDocument()
+})
+
+test('on a phone the subtasks of an item start folded', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  mockApi(routes(ALL))
+  renderApp(PAGE)
+
+  const steps = await screen.findByRole('button', { name: 'Subtasks of Party: 0 of 2 done' })
+  expect(screen.queryByRole('list', { name: 'Subtasks of Party' })).not.toBeInTheDocument()
+  await userEvent.click(steps)
+  expect(screen.getByRole('list', { name: 'Subtasks of Party' })).toBeInTheDocument()
+  vi.unstubAllGlobals()
 })

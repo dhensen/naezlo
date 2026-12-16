@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn, signOut } from './helpers.ts'
+import { chooseAction, signIn, signOut } from './helpers.ts'
 
 // Links to an item: "Copy link" and "Copy for agent" in its details, the short link `/i/<id>`
 // (also through the login page), and the list page with `?item=<id>`.
@@ -43,9 +43,8 @@ test('copy the link of an item and open it, also after signing in', async ({ pag
   const id = ids['Write copy']
 
   await page.goto(listUrl)
-  await page.getByRole('button', { name: 'Details of Write copy' }).click()
-  await page.getByRole('button', { name: 'Copy link to Write copy' }).click()
-  await expect(page.getByRole('button', { name: 'Copy link to Write copy' })).toHaveText('Copied')
+  await chooseAction(page, 'Write copy', 'Copy link')
+  await expect(page.getByRole('group', { name: 'Actions for Write copy' })).toContainText('Copied')
   const link = await clipboard(page)
   expect(link).toBe(`${baseURL}/i/${id}`)
 

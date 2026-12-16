@@ -21,7 +21,7 @@ async function openNewProject(page: Page, name: string) {
 }
 
 function openTitles(page: Page) {
-  return page.getByRole('list', { name: 'Open items' }).getByRole('button', { name: /^Edit title of / })
+  return page.getByRole('list', { name: 'Open items' }).getByRole('button', { name: /^Details of / })
 }
 
 /** Add an item with the add field and wait until the server has it. */
@@ -68,7 +68,7 @@ test('a list set to put new items at the top gets them there; done items show th
   await page.reload()
   await page.getByRole('button', { name: 'Done (2)' }).click()
   await expect(
-    page.getByRole('list', { name: 'Done items' }).getByRole('button', { name: /^Edit title of / }),
+    page.getByRole('list', { name: 'Done items' }).getByRole('button', { name: /^Details of / }),
   ).toHaveText(['Oldest', 'Middle'])
 
   // Switched back to the bottom in "Edit list" on the project page.

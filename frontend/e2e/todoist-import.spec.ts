@@ -75,7 +75,6 @@ test('a Todoist export becomes a project with its lists, notes and comments', as
   await expect(page.getByText('Due time: 14:30 (Europe/Amsterdam)')).toBeVisible()
   await expect(page.getByText('Priority: p2', { exact: false })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Due date' })).toHaveValue('2026-12-25')
-  await page.getByRole('button', { name: 'Details of Call the plumber' }).click()
 
   // A Todoist comment is a comment, with who wrote it and when.
   await expect(items.getByRole('img', { name: '1 comment' })).toBeVisible()

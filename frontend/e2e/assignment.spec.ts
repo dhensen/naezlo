@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { chooseAction, closeItem, openItem, signIn } from './helpers.ts'
 
 interface Me {
   organizations: { id: string; slug: string }[]
@@ -49,13 +49,17 @@ test('items are picked up and given to an agent; where assignment is required on
 
   // Without the setting an item is assigned freely and anyone can tick it off.
   await page.goto(listUrl)
-  const milk = page.getByRole('combobox', { name: 'Assignee of Buy milk' })
   const bread = page.getByRole('combobox', { name: 'Assignee of Bake bread' })
-  await expect(milk).toHaveValue('')
-  await expect(milk.getByRole('option')).toHaveText(['Unassigned', `${user.name} (you)`, 'Robo (agent)'])
-  await expect(page.getByRole('checkbox', { name: 'Mark Bake bread as done' })).toBeVisible()
+  const row = (title: string) =>
+    page.getByRole('list', { name: 'Open items' }).getByRole('listitem').filter({ hasText: title })
+  await chooseAction(page, 'Bake bread', 'Assign to…')
+  await expect(bread).toBeFocused()
+  await expect(bread).toHaveValue('')
+  await expect(bread.getByRole('option')).toHaveText(['Unassigned', `${user.name} (you)`, 'Robo (agent)'])
+  await expect(row('Bake bread').getByRole('checkbox')).toBeVisible()
   await saved(page, 'PUT', () => bread.selectOption({ label: 'Robo (agent)' }))
-  await expect(bread.locator('option:checked')).toHaveText('Robo (agent)')
+  await expect(row('Bake bread')).toContainText('Assigned to Robo (agent)')
+  await closeItem(page)
 
   // Switch the setting on from the list's own page.
   await page.getByRole('button', { name: 'Edit list' }).click()
@@ -68,7 +72,7 @@ test('items are picked up and given to an agent; where assignment is required on
   await page.goto(listUrl)
   await expect(page.getByRole('main').getByText('Assignment required')).toBeVisible()
   await expect(page.getByRole('note')).toContainText('Only the assignee can complete an item in this list.')
-  await expect(bread.locator('option:checked')).toHaveText('Robo (agent)')
+  await expect(row('Bake bread')).toContainText('Assigned to Robo (agent)')
   await expect(page.getByRole('checkbox', { name: 'Mark Buy milk as done' })).toBeHidden()
   await expect(page.getByRole('checkbox', { name: 'Mark Bake bread as done' })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Pick up Bake bread' })).toBeHidden()
@@ -78,16 +82,17 @@ test('items are picked up and given to an agent; where assignment is required on
   expect(((await refused.json()) as { code: string }).code).toBe('item_assigned_to_other')
 
   await saved(page, 'PUT', () => page.getByRole('button', { name: 'Pick up Buy milk' }).click())
-  await expect(milk.locator('option:checked')).toHaveText(`${user.name} (you)`)
+  await expect(row('Buy milk')).toContainText('Assigned to You')
   await expect(page.getByRole('button', { name: 'Pick up Buy milk' })).toBeHidden()
   await saved(page, 'PATCH', () => page.getByRole('checkbox', { name: 'Mark Buy milk as done' }).click())
   await expect(page.getByRole('button', { name: 'Done (1)' })).toBeVisible()
 
   // Taking the agent's item over is a deliberate step: assign it to yourself first.
+  const opened = await openItem(page, 'Bake bread')
   await saved(page, 'PUT', () => bread.selectOption({ label: `${user.name} (you)` }))
-  await expect(page.getByRole('checkbox', { name: 'Mark Bake bread as done' })).toBeVisible()
+  await expect(opened.getByRole('checkbox', { name: 'Mark Bake bread as done' })).toBeVisible()
   await saved(page, 'DELETE', () => bread.selectOption({ label: 'Unassigned' }))
-  await expect(page.getByRole('button', { name: 'Pick up Bake bread' })).toBeVisible()
+  await expect(row('Bake bread').getByRole('button', { name: 'Pick up Bake bread' })).toBeVisible()
 
   // It is all stored, and the activity log tells it.
   await page.reload()

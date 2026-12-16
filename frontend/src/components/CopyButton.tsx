@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCopy } from './useCopy'
 
 interface CopyButtonProps {
   text: string
@@ -14,28 +14,8 @@ interface CopyButtonProps {
 
 /** Copies a text to the clipboard and says so for a moment. */
 export function CopyButton({ text, label, embedded = false, caption, title }: CopyButtonProps) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-
-  useEffect(() => {
-    if (state === 'idle') {
-      return
-    }
-    const timer = setTimeout(() => setState('idle'), 2000)
-    return () => clearTimeout(timer)
-  }, [state])
-
-  function copy() {
-    // The clipboard needs a secure context (HTTPS or localhost); without one, say so and
-    // leave the text to be selected by hand.
-    const written: Promise<void> =
-      typeof navigator.clipboard?.writeText === 'function'
-        ? navigator.clipboard.writeText(text)
-        : Promise.reject(new Error('No clipboard'))
-    written.then(
-      () => setState('copied'),
-      () => setState('failed'),
-    )
-  }
+  // When it fails, the text is left to be selected by hand.
+  const { state, copy } = useCopy()
 
   return (
     <button
@@ -47,7 +27,7 @@ export function CopyButton({ text, label, embedded = false, caption, title }: Co
           ? 'min-h-9 shrink-0 rounded-md bg-on-code/10 px-2.5 text-xs font-semibold text-on-code hover:bg-on-code/20 focus-visible:outline-on-code sm:min-h-7'
           : 'shrink-0 rounded-lg border border-ink-300 bg-surface px-2.5 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50 sm:py-1'
       }
-      onClick={copy}
+      onClick={() => copy(text)}
     >
       <span aria-live="polite">
         {state === 'copied'

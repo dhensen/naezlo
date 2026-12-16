@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { chooseAction, closeItem, openItem, signIn } from './helpers.ts'
 
 interface Me {
   organizations: { id: string; slug: string }[]
@@ -26,7 +26,7 @@ async function newList(page: Page, mode: 'human_only' | 'ai_only' | 'mixed' = 'h
 
 /** The titles of the open items, top to bottom. */
 function openTitles(page: Page) {
-  return page.getByRole('list', { name: 'Open items' }).getByRole('button', { name: /^Edit title of / })
+  return page.getByRole('list', { name: 'Open items' }).getByRole('button', { name: /^Details of / })
 }
 
 /** Do something and wait until the server has answered the change it causes. */
@@ -65,8 +65,9 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   // All three are stored once the last one's controls work.
   await expect(page.getByRole('checkbox', { name: 'Mark Boil eggs as done' })).toBeEnabled()
 
-  // Edit a title in place and give the item notes.
-  await page.getByRole('button', { name: 'Edit title of Buy milk' }).click()
+  // Open an item: its title and its notes are edited there.
+  const milk = await openItem(page, 'Buy milk')
+  await milk.getByRole('button', { name: 'Edit title of Buy milk' }).click()
   const title = page.getByRole('textbox', { name: 'Title' })
   await expect(title).toBeFocused()
   await title.fill('Buy oat milk')
@@ -74,29 +75,37 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   await expect(openTitles(page)).toHaveText(['Buy oat milk', 'Bake bread', 'Boil eggs'])
   await expect(page.getByRole('button', { name: 'Edit title of Buy oat milk' })).toBeFocused()
 
-  await page.getByRole('button', { name: 'Details of Buy oat milk' }).click()
+  // What is typed is saved when the field is left, also by going back with the browser.
   await page.getByRole('textbox', { name: 'Notes of Buy oat milk' }).fill('Two cartons.')
-  await saved(page, 'PATCH', () => page.getByRole('button', { name: 'Save notes' }).click())
-  await page.getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByRole('textbox', { name: 'Notes of Buy oat milk' })).toBeHidden()
+  await saved(page, 'PATCH', async () => {
+    await page.goBack()
+  })
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.getByRole('img', { name: 'Has notes' })).toBeVisible()
 
   // Reorder with the keyboard: the eggs go to the top, the focus stays with the item. (Dragging
   // is in reorder.spec.ts.)
-  const eggsToTop = page.getByRole('button', { name: 'Move Boil eggs to top' })
-  await eggsToTop.focus()
+  const eggsMenu = page.getByRole('button', { name: 'More actions for Boil eggs' })
+  await eggsMenu.focus()
+  await page.keyboard.press('Enter')
+  const toTop = page.getByRole('button', { name: 'Move to top' })
+  await toTop.focus()
   await saved(page, 'POST', () => page.keyboard.press('Enter'))
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Buy oat milk', 'Bake bread'])
-  await expect(eggsToTop).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Move Boil eggs', exact: true })).toBeFocused()
+  await expect(eggsMenu).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(toTop).toBeDisabled()
+  await page.keyboard.press('Escape')
   // And one to the bottom with the mouse.
-  await saved(page, 'POST', () => page.getByRole('button', { name: 'Move Buy oat milk to bottom' }).click())
+  await saved(page, 'POST', () => chooseAction(page, 'Buy oat milk', 'Move to bottom'))
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Bake bread', 'Buy oat milk'])
 
   // The order, the title and the notes are stored.
   await page.reload()
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Bake bread', 'Buy oat milk'])
-  await page.getByRole('button', { name: 'Details of Buy oat milk' }).click()
+  await openItem(page, 'Buy oat milk')
   await expect(page.getByRole('textbox', { name: 'Notes of Buy oat milk' })).toHaveValue('Two cartons.')
+  await closeItem(page)
 
   // Complete: the item moves to the folded "Done" section, struck through.
   await saved(page, 'PATCH', () => page.getByRole('checkbox', { name: 'Mark Bake bread as done' }).click())
@@ -105,7 +114,7 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   await expect(page.getByRole('list', { name: 'Done items' })).toBeHidden()
   await doneToggle.click()
   const done = page.getByRole('list', { name: 'Done items' })
-  const doneTitle = done.getByRole('button', { name: 'Edit title of Bake bread' })
+  const doneTitle = done.getByRole('button', { name: 'Details of Bake bread' })
   await expect(doneTitle).toHaveCSS('text-decoration-line', 'line-through')
   await expect(done.getByRole('checkbox', { name: 'Mark Bake bread as done' })).toBeChecked()
   await page.reload()
@@ -118,10 +127,10 @@ test('add, edit, complete, reopen, reorder and delete items; the order survives 
   await expect(page.getByRole('button', { name: /^Done \(/ })).toBeHidden()
 
   // Delete asks in the row first.
-  await page.getByRole('button', { name: 'Delete Boil eggs' }).click()
+  await chooseAction(page, 'Boil eggs', 'Delete')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(openTitles(page)).toHaveText(['Boil eggs', 'Bake bread', 'Buy oat milk'])
-  await page.getByRole('button', { name: 'Delete Boil eggs' }).click()
+  await chooseAction(page, 'Boil eggs', 'Delete')
   await saved(page, 'DELETE', () => page.getByRole('button', { name: 'Yes, delete' }).click())
   await expect(openTitles(page)).toHaveText(['Bake bread', 'Buy oat milk'])
 
@@ -158,5 +167,8 @@ test('a change that the server rejects is undone and explained', async ({ page }
   await expect(page.getByRole('list', { name: 'Open items' })).toContainText('Buy milk')
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'Add an item' })).toBeHidden()
-  await expect(page.getByRole('button', { name: /^(Move|Delete|Edit title)/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Move/ })).toHaveCount(0)
+  const opened = await openItem(page, 'Buy milk')
+  await expect(opened.getByRole('button', { name: /^Edit title/ })).toHaveCount(0)
+  await expect(opened.getByRole('textbox', { name: /^Notes/ })).toHaveCount(0)
 })

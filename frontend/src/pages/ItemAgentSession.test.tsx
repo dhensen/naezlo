@@ -45,8 +45,10 @@ function recordedPatches(of: Schemas['ItemOut']) {
   return { bodies, route }
 }
 
+/** Opens the item, and in it the line that holds who added it and the agent session. */
 async function openDetails(title: string) {
   await userEvent.click(await screen.findByRole('button', { name: `Details of ${title}` }))
+  await userEvent.click(screen.getByRole('button', { name: /^Added by/ }))
 }
 
 test('the details show the agent session with a copy button, not the row', async () => {
@@ -57,6 +59,9 @@ test('the details show the agent session with a copy button, not the row', async
   await screen.findByRole('button', { name: 'Details of Write copy' })
   expect(screen.queryByText(RESUME)).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Details of Write copy' }))
+  // Behind the line that says who added the item.
+  expect(screen.queryByText(RESUME)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /^Added by .* · Agent session$/ }))
 
   const session = screen.getByRole('group', { name: 'Agent session' })
   expect(within(session).getByText(RESUME)).toBeInTheDocument()
