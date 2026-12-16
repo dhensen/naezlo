@@ -45,8 +45,10 @@ from naezlo.services.lists import (
     ListName,
     create_list,
     delete_list,
+    list_deletion,
     update_list,
 )
+from naezlo.services.pending_grants import GranteeKind
 
 project_router = APIRouter(prefix="/projects/{project_id}/lists", tags=["lists"])
 router = APIRouter(prefix="/lists/{list_id}", tags=["lists"])
@@ -134,6 +136,26 @@ class ListDisplayIn(BaseModel):
 
 class ListDisplayOut(BaseModel):
     display: ListDisplay
+
+
+class ListAccessorOut(BaseModel):
+    """Someone who can open the list (or, for an invitation, will when they join)."""
+
+    kind: GranteeKind
+    id: uuid.UUID
+    # An invitation's name is its email address.
+    name: str
+    role: ProjectRole
+
+
+class ListDeletionOut(BaseModel):
+    """What deleting the list takes away, and who loses it."""
+
+    open_item_count: int
+    done_item_count: int
+    comment_count: int
+    # People, then agents, then invitations.
+    access: list[ListAccessorOut]
 
 
 def _list_out(
@@ -285,6 +307,21 @@ async def set_list_display_route(
     """Choose how the list's page is shown to you. Reading the list is enough."""
     await set_list_display(session, ctx.user.id, ctx.todo_list.id, body.display)
     return ListDisplayOut(display=body.display)
+
+
+@router.get("/deletion")
+async def list_deletion_route(ctx: ListAdminContextDep, session: SessionDep) -> ListDeletionOut:
+    """What deleting the list would take away. It deletes nothing: `DELETE` does."""
+    deletion = await list_deletion(session, ctx.todo_list, ctx.project)
+    return ListDeletionOut(
+        open_item_count=deletion.items.open,
+        done_item_count=deletion.items.done,
+        comment_count=deletion.comment_count,
+        access=[
+            ListAccessorOut(kind=member.kind, id=member.id, name=member.name, role=member.role)
+            for member in deletion.access
+        ],
+    )
 
 
 @router.delete("", status_code=204)

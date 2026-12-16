@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lists/{list_id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Deletion Route
+         * @description What deleting the list would take away. It deletes nothing: `DELETE` does.
+         */
+        get: operations["list_deletion_route_api_lists__list_id__deletion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lists/{list_id}/display": {
         parameters: {
             query?: never;
@@ -1758,11 +1778,40 @@ export interface components {
          */
         ItemStatus: "open" | "done";
         /**
+         * ListAccessorOut
+         * @description Someone who can open the list (or, for an invitation, will when they join).
+         */
+        ListAccessorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["GranteeKind"];
+            /** Name */
+            name: string;
+            role: components["schemas"]["ProjectRole"];
+        };
+        /**
          * ListAction
          * @description What a principal wants to do with a list. `ListAccess` decides whether they may.
          * @enum {string}
          */
         ListAction: "read" | "change_items" | "comment" | "edit_list" | "administer";
+        /**
+         * ListDeletionOut
+         * @description What deleting the list takes away, and who loses it.
+         */
+        ListDeletionOut: {
+            /** Access */
+            access: components["schemas"]["ListAccessorOut"][];
+            /** Comment Count */
+            comment_count: number;
+            /** Done Item Count */
+            done_item_count: number;
+            /** Open Item Count */
+            open_item_count: number;
+        };
         /**
          * ListDisplay
          * @description How a list's page shows its items: the usual way, set for easy reading (dyslexia),
@@ -2979,6 +3028,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deletion_route_api_lists__list_id__deletion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListDeletionOut"];
                 };
             };
             /** @description Validation Error */

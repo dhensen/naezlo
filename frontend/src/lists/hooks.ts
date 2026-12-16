@@ -56,12 +56,29 @@ export function useUpdateList(list: TodoList) {
   })
 }
 
-/** Delete a list with its items; the project page loses it at once. */
-export function useDeleteList(list: TodoList) {
+/**
+ * What deleting the list takes away and from whom; for its admins. Under the list's key, so it
+ * follows live changes. Never shown from the cache: it is what the user decides on.
+ */
+export function useListDeletion(listId: string) {
+  return useQuery({
+    queryKey: [...listKey(listId), 'deletion'],
+    queryFn: () => unwrap(api.GET('/api/lists/{list_id}/deletion', { params: { path: { list_id: listId } } })),
+    gcTime: 0,
+  })
+}
+
+/**
+ * Delete a list with its items; the sidebar and the project page lose it at once. `onDeleted`
+ * closes what shows the list (its dialog, its page) and runs before the list leaves the cache:
+ * what is still on the page then would ask for it again and get a 404.
+ */
+export function useDeleteList(list: TodoList, onDeleted: () => void) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => unwrap(api.DELETE('/api/lists/{list_id}', { params: { path: { list_id: list.id } } })),
     onSuccess: () => {
+      onDeleted()
       queryClient.removeQueries({ queryKey: listKey(list.id) })
       // The sidebar counts the open items of the project, which were partly in this list.
       void queryClient.invalidateQueries({ queryKey: projectsKey(list.organization_id), exact: true })

@@ -1350,6 +1350,34 @@
         "title": "ItemStatus",
         "type": "string"
       },
+      "ListAccessorOut": {
+        "description": "Someone who can open the list (or, for an invitation, will when they join).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GranteeKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ProjectRole"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "ListAccessorOut",
+        "type": "object"
+      },
       "ListAction": {
         "description": "What a principal wants to do with a list. `ListAccess` decides whether they may.",
         "enum": [
@@ -1361,6 +1389,38 @@
         ],
         "title": "ListAction",
         "type": "string"
+      },
+      "ListDeletionOut": {
+        "description": "What deleting the list takes away, and who loses it.",
+        "properties": {
+          "access": {
+            "items": {
+              "$ref": "#/components/schemas/ListAccessorOut"
+            },
+            "title": "Access",
+            "type": "array"
+          },
+          "comment_count": {
+            "title": "Comment Count",
+            "type": "integer"
+          },
+          "done_item_count": {
+            "title": "Done Item Count",
+            "type": "integer"
+          },
+          "open_item_count": {
+            "title": "Open Item Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open_item_count",
+          "done_item_count",
+          "comment_count",
+          "access"
+        ],
+        "title": "ListDeletionOut",
+        "type": "object"
       },
       "ListDisplay": {
         "description": "How a list's page shows its items: the usual way, set for easy reading (dyslexia),\nor one item at a time (focus, for people with AD(H)D). It changes nothing about the\nitems themselves, and nothing for anyone else or for agents.",
@@ -3714,6 +3774,50 @@
         "summary": "List Audit Route",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/lists/{list_id}/deletion": {
+      "get": {
+        "description": "What deleting the list would take away. It deletes nothing: `DELETE` does.",
+        "operationId": "list_deletion_route_api_lists__list_id__deletion_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDeletionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Deletion Route",
+        "tags": [
+          "lists"
         ]
       }
     },

@@ -5,6 +5,7 @@ in `naezlo.permissions`).
 """
 
 import uuid
+from dataclasses import dataclass
 from typing import Annotated
 
 from pydantic import StringConstraints
@@ -18,9 +19,10 @@ from naezlo.models import (
     NewItemsAt,
     PrincipalKind,
     Project,
+    ProjectRole,
     TodoList,
 )
-from naezlo.permissions import accessible_lists, visible_lists
+from naezlo.permissions import accessible_lists, list_principals, visible_lists
 from naezlo.principals import Principal
 from naezlo.services.audit import changes, record_event
 from naezlo.services.backgrounds import (
@@ -29,6 +31,13 @@ from naezlo.services.backgrounds import (
     describe,
     put_background,
     require_usable,
+)
+from naezlo.services.comments import count_list_comments
+from naezlo.services.items import ItemCounts, count_items
+from naezlo.services.pending_grants import (
+    GranteeKind,
+    pending_list_grants,
+    pending_project_grants,
 )
 
 # The accepted name and description of a list (the API and the MCP tools); todo_lists.name
@@ -190,6 +199,60 @@ async def update_list(
             details={"name": todo_list.name, "changes": changed},
         )
     return todo_list
+
+
+@dataclass(frozen=True)
+class ListAudienceMember:
+    """Someone who can open the list, or will once they accept their invitation."""
+
+    kind: GranteeKind
+    # The user's, the agent's or the invitation's id.
+    id: uuid.UUID
+    # An invitation's name is its email address.
+    name: str
+    role: ProjectRole
+
+
+@dataclass(frozen=True)
+class ListDeletion:
+    """What deleting a list takes away, and from whom."""
+
+    items: ItemCounts
+    comment_count: int
+    access: list[ListAudienceMember]
+
+
+async def list_deletion(
+    session: AsyncSession, todo_list: TodoList, project: Project
+) -> ListDeletion:
+    """What goes when the list is deleted, for the person who is about to do that.
+
+    `access` holds the people, then the agents, then the pending invitations the list or its
+    project is shared with; as for members, a grant on the list replaces the one on the project.
+    """
+    access = [
+        ListAudienceMember(
+            GranteeKind(principal.kind.value), principal.id, principal.name, granted.role
+        )
+        for principal, granted in await list_principals(session, todo_list, project)
+    ]
+    invited = {
+        invitation.id: (invitation.email, grant.role)
+        for grant, invitation in await pending_project_grants(session, project)
+    } | {
+        invitation.id: (invitation.email, grant.role.project_role)
+        for grant, invitation in await pending_list_grants(session, todo_list)
+    }
+    access += [
+        ListAudienceMember(GranteeKind.INVITATION, invitation_id, email, role)
+        for invitation_id, (email, role) in sorted(invited.items(), key=lambda entry: entry[1][0])
+        if role is not None
+    ]
+    return ListDeletion(
+        items=(await count_items(session, [todo_list.id]))[todo_list.id],
+        comment_count=await count_list_comments(session, todo_list),
+        access=access,
+    )
 
 
 async def delete_list(session: AsyncSession, principal: Principal, todo_list: TodoList) -> None:

@@ -257,6 +257,12 @@ test('a refused mode change shows the error in the dialog', async () => {
 test('deleting a list asks first, then removes the row', async () => {
   const fetchMock = mockApi({
     ...routes(WEBSITE, [BACKLOG, todoList(WEBSITE, 'l2', 'Plans', { position: 2 })]),
+    [`GET /api/lists/${BACKLOG.id}/deletion`]: json({
+      open_item_count: 0,
+      done_item_count: 0,
+      comment_count: 0,
+      access: [],
+    }),
     [`DELETE /api/lists/${BACKLOG.id}`]: new Response(null, { status: 204 }),
   })
   const deletes = () => fetchMock.mock.calls.filter(([request]) => request.method === 'DELETE').length
@@ -264,12 +270,17 @@ test('deleting a list asks first, then removes the row', async () => {
 
   await userEvent.click(await screen.findByRole('button', { name: 'Delete Backlog' }))
   const dialog = screen.getByRole('dialog', { name: 'Delete Backlog?' })
-  expect(dialog).toHaveTextContent('The list is deleted with all its items.')
+  expect(await within(dialog).findByText('No items')).toBeInTheDocument()
+  await userEvent.type(within(dialog).getByLabelText('Type delete list to confirm'), 'delete list')
   await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(deletes()).toBe(0)
 
+  // What was typed before does not count for the next time.
   await userEvent.click(screen.getByRole('button', { name: 'Delete Backlog' }))
+  await screen.findByText('No items')
+  expect(screen.getByRole('button', { name: 'Delete list' })).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Type delete list to confirm'), 'delete list')
   await userEvent.click(screen.getByRole('button', { name: 'Delete list' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
