@@ -5,6 +5,8 @@ import { Avatar } from './Avatar'
 
 interface FocusItemProps {
   item: Item
+  /** The title of the item this one is a subtask of. */
+  partOf?: string
   /** The title, which gets the keyboard focus when the previous item was done or put off. */
   titleRef?: Ref<HTMLHeadingElement>
   /** Open items that wait behind this one. */
@@ -23,7 +25,7 @@ const BIG_BUTTON = 'inline-flex min-h-12 items-center justify-center gap-2 round
  * The one item to do now, large and alone: the focus display of a list. Everything else of
  * the list waits behind "Show all items" on the page.
  */
-export function FocusItem({ item, titleRef, waiting, onDone, onPickUp, onSkip }: FocusItemProps) {
+export function FocusItem({ item, partOf, titleRef, waiting, onDone, onPickUp, onSkip }: FocusItemProps) {
   return (
     <section
       aria-label="Now"
@@ -33,6 +35,7 @@ export function FocusItem({ item, titleRef, waiting, onDone, onPickUp, onSkip }:
       <h2 ref={titleRef} tabIndex={-1} data-title className="max-w-prose outline-none text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
         {item.title}
       </h2>
+      {partOf !== undefined && <p className="-mt-3 max-w-prose text-sm text-ink-600 wrap-anywhere">Part of {partOf}</p>}
       {item.notes !== null && (
         <p className="max-w-prose whitespace-pre-line text-ink-600 wrap-anywhere">{item.notes}</p>
       )}

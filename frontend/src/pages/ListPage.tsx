@@ -21,13 +21,17 @@ import { TabPanel, Tabs } from '../components/Tabs'
 import { useDismiss } from '../components/useDismiss'
 import {
   addItem,
+  addSubtask,
   doneItemsNewestFirst,
   isUnsaved,
   moveAmongOpen,
+  moveAmongSubtasks,
   sameAssignee,
+  subtasksOf,
   useAssignees,
   useChangeItems,
   useItems,
+  workableItems,
 } from '../items/hooks'
 import type { Assignee, Item, ItemChange } from '../items/hooks'
 import { dueLabel, formatDueDate } from '../items/due'
@@ -412,11 +416,13 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
   const [searchParams] = useSearchParams()
   const linkedId = searchParams.get(LINKED_ITEM_PARAM)
   const linkedItem = linkedId === null ? undefined : items.find((item) => item.id === linkedId)
-  const [doneShown, setDoneShown] = useState(linkedItem?.status === 'done')
+  // A subtask is shown with its item, which can be open while the subtask is done.
+  const linkedRow = items.find((item) => item.id === linkedItem?.parent_id) ?? linkedItem
+  const [doneShown, setDoneShown] = useState(linkedRow?.status === 'done')
   const [doneShownFor, setDoneShownFor] = useState(linkedId)
   if (doneShownFor !== linkedId) {
     setDoneShownFor(linkedId)
-    if (linkedItem?.status === 'done') {
+    if (linkedRow?.status === 'done') {
       setDoneShown(true)
     }
   }
@@ -433,13 +439,18 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
   const openList = useRef<HTMLUListElement>(null)
   const doneListId = useId()
 
-  const open = items.filter((item) => item.status === 'open')
+  // The rows of the list; subtasks are shown in the row of their item.
+  const topLevel = items.filter((item) => item.parent_id === null)
+  const open = topLevel.filter((item) => item.status === 'open')
   // The last one done on top: what was just ticked off is easy to find again.
-  const done = doneItemsNewestFirst(items)
+  const done = doneItemsNewestFirst(topLevel)
+  // Subtasks count as the items they are, as in the numbers of the sidebar.
+  const doneCount = items.filter((item) => item.status === 'done').length
 
   // "Not now" puts an item behind the others for this visit only; the list's order stays.
-  const notSkipped = open.filter((item) => !skipped.includes(item.id))
-  const now = focused ? (notSkipped[0] ?? open[0]) : undefined
+  const workable = workableItems(items)
+  const notSkipped = workable.filter((item) => !skipped.includes(item.id))
+  const now = focused ? (notSkipped[0] ?? workable[0]) : undefined
   const nowIsMine =
     now !== undefined && now.assignee !== null && sameAssignee(now.assignee, { kind: 'user', id: userId })
   const listShown = !focused || allShown
@@ -511,21 +522,49 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
     }
   }
 
+  /** A subtask to another place among the subtasks of its item. */
+  function moveSubtask(subtask: Item, index: number, end?: End) {
+    const itemChange = moveAmongSubtasks(items, subtask, index)
+    if (itemChange !== null) {
+      moved.current = end === undefined ? null : { id: subtask.id, end }
+      apply(itemChange)
+    }
+  }
+
+  /** What the row of an item (open or done) needs. */
+  function rowProps(item: Item) {
+    return {
+      item,
+      linked: item.id === linkedId,
+      canChange,
+      canComment,
+      assignment,
+      onChange: apply,
+      subtasks: {
+        items: subtasksOf(items, item),
+        linkedId,
+        // The order of what is done does not matter any more.
+        reorderable: reorderable && item.status === 'open',
+        paused: movesPaused,
+        onMove: moveSubtask,
+      },
+    }
+  }
+
   const openRows = (
     <ul ref={openList} aria-label="Open items" className={ITEM_LIST}>
       {shownOpen.map((item, index) => {
-        const row = { item, linked: item.id === linkedId, canChange, canComment, assignment, onChange: apply }
         return reorderable ? (
           <SortableItemRow
             key={item.id}
-            {...row}
+            {...rowProps(item)}
             paused={movesPaused}
             first={index === 0}
             last={index === shownOpen.length - 1}
             onMoveTo={(end) => move(item, end === 'top' ? 0 : open.length - 1, end)}
           />
         ) : (
-          <ItemRow key={item.id} {...row} />
+          <ItemRow key={item.id} {...rowProps(item)} />
         )
       })}
     </ul>
@@ -573,12 +612,12 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
       {items.length > 0 && listShown && (
         <p className="flex items-center gap-3 text-sm text-ink-600">
           <span className="tabular-nums">
-            {done.length} of {items.length} done
+            {doneCount} of {items.length} done
           </span>
           <span aria-hidden="true" className="h-1.5 w-24 overflow-hidden rounded-full bg-ink-200">
             <span
               className="block h-full rounded-full bg-mint-500 transition-[width] duration-300"
-              style={{ width: `${(done.length / items.length) * 100}%` }}
+              style={{ width: `${(doneCount / items.length) * 100}%` }}
             />
           </span>
         </p>
@@ -592,8 +631,9 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
         <FocusItem
           key={now.id}
           item={now}
+          partOf={items.find((item) => item.id === now.parent_id)?.title}
           titleRef={nowTitle}
-          waiting={open.length - 1}
+          waiting={items.length - doneCount - 1}
           onDone={
             canChange && !isUnsaved(now) && (!assignment.required || nowIsMine)
               ? onCard(() => apply({ kind: 'update', item: now, patch: { status: 'done' } }))
@@ -604,7 +644,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
               ? () => apply({ kind: 'assign', item: now, assignee: assignment.me })
               : undefined
           }
-          onSkip={open.length > 1 ? onCard(() => skip(now)) : undefined}
+          onSkip={workable.length > 1 ? onCard(() => skip(now)) : undefined}
         />
       )}
       {/* Also for an empty list: the add field is behind it. */}
@@ -662,15 +702,7 @@ function ItemsSection({ list, items, canChange, allShown, onShowAll }: ItemsSect
               {doneShown && (
                 <ul id={doneListId} aria-label="Done items" className={ITEM_LIST}>
                   {done.map((item) => (
-                    <ItemRow
-                      key={item.id}
-                      item={item}
-                      linked={item.id === linkedId}
-                      canChange={canChange}
-                      canComment={canComment}
-                      assignment={assignment}
-                      onChange={apply}
-                    />
+                    <ItemRow key={item.id} {...rowProps(item)} />
                   ))}
                 </ul>
               )}
@@ -704,6 +736,19 @@ interface ItemRowProps {
   onChange: (change: ItemChange) => void
   /** Only for an open item where the order can be changed: only open items have an order to work through. */
   moves?: RowMoves
+  /** The item's subtasks; left out for a row that is a subtask itself. */
+  subtasks?: Subtasks
+}
+
+/** The subtasks of an item, for its row. */
+interface Subtasks {
+  items: Item[]
+  linkedId: string | null
+  reorderable: boolean
+  /** Nothing moves for now (an item is not stored yet). */
+  paused: boolean
+  /** Put the subtask at this index among the subtasks; `end` when a button put it there. */
+  onMove: (subtask: Item, index: number, end?: End) => void
 }
 
 /** What a row needs to be moved: its drag handle and "Move to top" / "Move to bottom". */
@@ -724,7 +769,99 @@ function SortableItemRow({ paused, first, last, onMoveTo, ...row }: SortableItem
   return <ItemRow {...row} moves={{ sortable, paused, first, last, onMoveTo }} />
 }
 
-function ItemRow({ item, linked = false, canChange, canComment, assignment, onChange, moves }: ItemRowProps) {
+interface SubtaskListProps {
+  item: Item
+  subtasks: Subtasks
+  row: Omit<ItemRowProps, 'item' | 'linked' | 'moves' | 'subtasks'>
+}
+
+/** The subtasks of an item under its row, in their order; done ones stay in their place. */
+function SubtaskList({ item, subtasks, row }: SubtaskListProps) {
+  const [shown, dropped] = useDroppedOrder(subtasks.items)
+  const rows = (
+    <ul aria-label={`Subtasks of ${item.title}`} className="ml-3 border-l-2 border-ink-100 pl-1 sm:ml-7 sm:pl-2">
+      {shown.map((subtask, index) => {
+        const props = { ...row, item: subtask, linked: subtask.id === subtasks.linkedId }
+        return subtasks.reorderable ? (
+          <SortableItemRow
+            key={subtask.id}
+            {...props}
+            paused={subtasks.paused}
+            first={index === 0}
+            last={index === shown.length - 1}
+            onMoveTo={(end) => subtasks.onMove(subtask, end === 'top' ? 0 : shown.length - 1, end)}
+          />
+        ) : (
+          <ItemRow key={subtask.id} {...props} />
+        )
+      })}
+    </ul>
+  )
+  return subtasks.reorderable ? (
+    <SortableItems
+      items={shown}
+      nameOf={(subtask) => subtask.title}
+      onMove={(subtask, index) => {
+        dropped(subtask, index)
+        subtasks.onMove(subtask, index)
+      }}
+    >
+      {rows}
+    </SortableItems>
+  ) : (
+    rows
+  )
+}
+
+/** A field to add subtasks one after another; Escape or "Close" ends it. */
+function AddSubtask({ item, onAdd, onClose }: { item: Item; onAdd: (title: string) => void; onClose: () => void }) {
+  const [title, setTitle] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+
+  function add(event: FormEvent) {
+    event.preventDefault()
+    if (title.trim() !== '') {
+      onAdd(title)
+      setTitle('')
+    }
+    input.current?.focus()
+  }
+
+  return (
+    <form onSubmit={add} className="ml-3 flex flex-wrap gap-2 sm:ml-9">
+      <input
+        ref={input}
+        type="text"
+        aria-label={`New subtask of ${item.title}`}
+        placeholder="Add a subtask…"
+        autoFocus
+        maxLength={500}
+        autoComplete="off"
+        enterKeyHint="done"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            onClose()
+          }
+        }}
+        className={`min-w-0 flex-1 py-1 text-sm ${TEXT_INPUT}`}
+      />
+      <button
+        type="submit"
+        className="min-h-9 rounded-lg bg-primary px-3 py-1 text-sm font-medium text-on-fill hover:bg-primary-hover"
+      >
+        Add
+      </button>
+      <button type="button" className={SMALL_TEXT_BUTTON} onClick={onClose}>
+        Close
+      </button>
+    </form>
+  )
+}
+
+function ItemRow({ item, linked = false, canChange, canComment, assignment, onChange, moves, subtasks }: ItemRowProps) {
   // The item's details under the row: its notes, who added (and completed) it, its comments.
   const [notesShown, setNotesShown] = useState(linked)
   const [notesShownFor, setNotesShownFor] = useState(linked)
@@ -745,13 +882,30 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
   const [moreShown, setMoreShown] = useState(false)
   const notesId = useId()
   const moreId = useId()
+  const subtasksId = useId()
   const done = item.status === 'done'
+  const [subtasksShown, setSubtasksShown] = useState(true)
+  const [addingSubtasks, setAddingSubtasks] = useState(false)
+  const addSubtaskButton = useRef<HTMLButtonElement>(null)
+  // Ticking an item with open subtasks asks first: it can only be done when they are.
+  const [completingAll, setCompletingAll] = useState(false)
+  const subtaskItems = subtasks?.items ?? []
+  const openSubtasks = subtaskItems.filter((subtask) => subtask.status === 'open')
   // Not stored yet, so there is no id to send a change for: its controls wait.
   const waiting = isUnsaved(item)
   const titleStyle = done ? 'text-ink-500 line-through decoration-ink-300' : 'font-medium text-ink-900'
   const mine = item.assignee !== null && sameAssignee(item.assignee, { kind: 'user', id: assignment.userId })
   // Where assignment is required only the assignee ticks an item off; anyone reopens it.
   const canTick = canChange && (done || !assignment.required || mine)
+  const canCompleteAll = openSubtasks.every(
+    (subtask) =>
+      !isUnsaved(subtask) &&
+      (!assignment.required ||
+        (subtask.assignee !== null && sameAssignee(subtask.assignee, { kind: 'user', id: assignment.userId }))),
+  )
+  // On the row of a subtask nobody works on, the assignee waits in the details: a short step
+  // stays one line.
+  const assigneeInDetails = subtasks === undefined && item.assignee === null && !assignment.required
 
   const dragging = moves?.sortable.dragging ?? false
   // The row is both the target of a link (scrolled to) and, for an open item, a sortable row.
@@ -769,7 +923,7 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
       ref={rowRef}
       style={moves?.sortable.style}
       aria-busy={waiting || undefined}
-      className={`reveal-group flex flex-col gap-2 px-3 py-3 sm:px-4 ${
+      className={`reveal-group flex flex-col gap-2 ${subtasks === undefined ? 'px-2 py-1' : 'px-3 py-3 sm:px-4'} ${
         dragging ? 'relative z-10 rounded-lg bg-surface shadow-float ring-1 ring-ink-200' : ''
       } ${linked ? 'animate-linked first:rounded-t-xl last:rounded-b-xl' : ''}`}
     >
@@ -806,7 +960,13 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               aria-label={`Mark ${item.title} as done`}
               checked={done}
               disabled={waiting}
-              onChange={() => onChange({ kind: 'update', item, patch: { status: done ? 'open' : 'done' } })}
+              onChange={() => {
+                if (!done && openSubtasks.length > 0) {
+                  setCompletingAll(true)
+                } else {
+                  onChange({ kind: 'update', item, patch: { status: done ? 'open' : 'done' } })
+                }
+              }}
               className="tick size-5"
             />
           </label>
@@ -818,11 +978,18 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
         )}
         {/*
           At phone width the title has the whole line. Below it stand the assignee and
-          "Notes", with the rest behind "More" on a line of its own. From `sm` everything is
+          "Notes", with the rest behind "More" on a line of its own; a subtask without an
+          assignee keeps them next to its title as long as they fit. From `sm` everything is
           shown, to the right of the title.
         */}
-        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-0.5">
-          <div className="flex min-w-0 flex-col items-start gap-1 sm:col-start-1 sm:mr-3">
+        <div
+          className={`flex min-w-0 flex-1 ${assigneeInDetails ? 'flex-wrap' : 'flex-col'} gap-1 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-0.5`}
+        >
+          <div
+            className={`flex min-w-0 flex-col items-start gap-1 sm:col-start-1 sm:mr-3 ${
+              assigneeInDetails ? 'flex-[1_1_7rem]' : ''
+            }`}
+          >
             {canChange && !waiting ? (
               <EditableTitle
                 item={item}
@@ -843,7 +1010,7 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
           </div>
           <div className="flex items-start gap-x-2 sm:contents">
             <div className="min-w-0 flex-1 sm:col-start-1 sm:row-start-2 sm:mr-3">
-              {canChange && !waiting ? (
+              {canChange && !waiting && !assigneeInDetails ? (
                 <AssigneeControl item={item} assignment={assignment} mine={mine} onChange={onChange} />
               ) : (
                 item.assignee !== null && (
@@ -856,6 +1023,31 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               )}
             </div>
             <div className="flex shrink-0 items-center gap-0.5 sm:col-start-2 sm:row-start-1">
+              {subtaskItems.length > 0 && (
+                <button
+                  type="button"
+                  aria-label={`Subtasks of ${item.title}: ${subtaskItems.length - openSubtasks.length} of ${subtaskItems.length} done`}
+                  aria-expanded={subtasksShown}
+                  aria-controls={subtasksId}
+                  title={subtasksShown ? 'Hide subtasks' : 'Show subtasks'}
+                  className={`${ROW_BUTTON_SIZE} rounded-lg px-1 py-1 text-xs font-medium text-ink-500 tabular-nums hover:bg-ink-100 hover:text-ink-900 sm:h-8`}
+                  onClick={() => setSubtasksShown(!subtasksShown)}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className={`size-3.5 transition-transform ${subtasksShown ? 'rotate-90' : ''}`}
+                  >
+                    <path d="M6 3.5 10.5 8 6 12.5" />
+                  </svg>
+                  {subtaskItems.length - openSubtasks.length}/{subtaskItems.length}
+                </button>
+              )}
               {item.due_on !== null && <DueDate dueOn={item.due_on} done={done} />}
               {item.comment_count > 0 && (
                 <span
@@ -922,7 +1114,7 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               id={moreId}
               className={`${
                 moreShown ? 'flex' : 'hidden'
-              } items-center justify-end gap-1 sm:col-start-3 sm:row-start-1 sm:flex sm:gap-0.5`}
+              } basis-full flex-wrap items-center justify-end gap-1 sm:col-start-3 sm:row-start-1 sm:flex sm:gap-0.5`}
             >
               {confirming ? (
                 <>
@@ -933,6 +1125,8 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
                     onClick={() => onChange({ kind: 'delete', item })}
                   >
                     Yes, delete
+                    {subtaskItems.length > 0 &&
+                      ` with ${subtaskItems.length === 1 ? '1 subtask' : `${subtaskItems.length} subtasks`}`}
                   </button>
                   <button type="button" className={SMALL_TEXT_BUTTON} onClick={() => setConfirming(false)}>
                     Cancel
@@ -940,6 +1134,25 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
                 </>
               ) : (
                 <>
+                  {subtasks !== undefined && !done && (
+                    <button
+                      ref={addSubtaskButton}
+                      type="button"
+                      aria-label={`Add a subtask to ${item.title}`}
+                      title="Add a subtask"
+                      disabled={waiting}
+                      className={`whitespace-nowrap ${SMALL_BUTTON}`}
+                      onClick={() => {
+                        setSubtasksShown(true)
+                        setAddingSubtasks(true)
+                      }}
+                    >
+                      <RowIcon className="hidden sm:block">
+                        <path d="M3 3v6a1 1 0 0 0 1 1h3M11.5 7v6M8.5 10h6" />
+                      </RowIcon>
+                      <span className="sm:hidden">Add subtask</span>
+                    </button>
+                  )}
                   {moves && (
                     <>
                       <MoveToButton
@@ -975,6 +1188,33 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
           )}
         </div>
       </div>
+      {completingAll && !done && openSubtasks.length > 0 && (
+        <div role="group" aria-label={`Complete ${item.title}`} className="flex flex-wrap items-center gap-1 pl-1 sm:pl-15">
+          <p className="mr-1 w-full text-sm text-ink-700 sm:w-auto">
+            {openSubtasks.length === 1 ? '1 subtask is still open.' : `${openSubtasks.length} subtasks are still open.`}
+            {!canCompleteAll && ' Complete them first.'}
+          </p>
+          {canCompleteAll && (
+            <button
+              type="button"
+              autoFocus
+              className={`${ROW_BUTTON_SIZE} rounded-lg px-2 py-1 text-sm font-medium text-mint-700 hover:bg-mint-50`}
+              onClick={() => {
+                setCompletingAll(false)
+                // One after another, the item last: the server takes them in this order.
+                for (const each of [...openSubtasks, item]) {
+                  onChange({ kind: 'update', item: each, patch: { status: 'done' } })
+                }
+              }}
+            >
+              Complete all
+            </button>
+          )}
+          <button type="button" className={SMALL_TEXT_BUTTON} onClick={() => setCompletingAll(false)}>
+            {canCompleteAll ? 'Cancel' : 'Close'}
+          </button>
+        </div>
+      )}
       {notesShown && !waiting && (
         <div id={notesId} className="flex flex-col gap-4 pt-1 pb-1 sm:pl-9">
           {canChange ? (
@@ -990,6 +1230,9 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
               </p>
             )
           )}
+          {canChange && assigneeInDetails && (
+            <AssigneeControl item={item} assignment={assignment} mine={mine} onChange={onChange} />
+          )}
           <ItemDueDate
             item={item}
             canChange={canChange}
@@ -1003,6 +1246,23 @@ function ItemRow({ item, linked = false, canChange, canComment, assignment, onCh
           <ItemHistory item={item} />
           <ItemLinks item={item} />
           <ItemComments item={item} canComment={canComment} />
+        </div>
+      )}
+      {subtasks !== undefined && subtasksShown && (subtaskItems.length > 0 || (addingSubtasks && !done)) && (
+        <div id={subtasksId} className="flex flex-col gap-2">
+          {subtaskItems.length > 0 && (
+            <SubtaskList item={item} subtasks={subtasks} row={{ canChange, canComment, assignment, onChange }} />
+          )}
+          {addingSubtasks && !done && (
+            <AddSubtask
+              item={item}
+              onAdd={(title) => onChange(addSubtask(item, title))}
+              onClose={() => {
+                setAddingSubtasks(false)
+                addSubtaskButton.current?.focus()
+              }}
+            />
+          )}
         </div>
       )}
     </li>

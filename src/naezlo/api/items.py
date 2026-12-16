@@ -7,6 +7,9 @@ AI-only list people only read: changing anything is a 403 `list_ai_only`.
 An item can be assigned to anyone who may change the items of its list (`/assignee`, and
 `GET /api/lists/{id}/assignees` for who that is). In a list with `assignment_required` only
 the assignee can complete an item (409 `item_not_assigned` / `item_assigned_to_other`).
+
+An item can have subtasks (`parent_id`), one level deep: they are items too, moved and deleted
+with their parent. An item with open subtasks cannot be completed (409 `open_subtasks`).
 """
 
 import uuid
@@ -54,6 +57,10 @@ router = APIRouter(prefix="/items/{item_id}", tags=["items"])
 class ItemIn(BaseModel):
     title: ItemTitle
     notes: ItemNotes | None = None
+    parent_id: uuid.UUID | None = Field(
+        default=None,
+        description="Make it a subtask of this item of the same list, after its other subtasks",
+    )
 
 
 class ItemPatch(BaseModel):
@@ -79,8 +86,9 @@ class ItemPatch(BaseModel):
 
 
 class ItemMove(BaseModel):
-    """Where the item goes: before this item of the same list, or to the end when null. The
-    field must be sent, so an empty body does not move anything."""
+    """Where the item goes: before this item of the same list, or to the end when null. A
+    subtask goes before another subtask of its parent, or after the last one. The field must be
+    sent, so an empty body does not move anything."""
 
     before_item_id: uuid.UUID | None
 
@@ -112,6 +120,10 @@ class AssigneeOut(BaseModel):
 class ItemOut(BaseModel):
     id: uuid.UUID
     list_id: uuid.UUID
+    parent_id: uuid.UUID | None = Field(
+        description="The item this one is a subtask of; null for an item of the list itself. "
+        "Subtasks come right after their parent in the order of the list"
+    )
     title: str
     notes: str | None
     status: ItemStatus
@@ -171,6 +183,7 @@ async def items_out(
             ItemOut(
                 id=item.id,
                 list_id=item.list_id,
+                parent_id=item.parent_id,
                 title=item.title,
                 notes=item.notes,
                 status=item.status,
@@ -206,7 +219,9 @@ async def list_items_route(ctx: ListContextDep, session: SessionDep) -> list[Ite
 async def create_item_route(
     body: ItemIn, ctx: ListItemEditorContextDep, session: SessionDep
 ) -> ItemOut:
-    item = await create_item(session, ctx.principal, ctx.todo_list, body.title, body.notes)
+    item = await create_item(
+        session, ctx.principal, ctx.todo_list, body.title, body.notes, parent_id=body.parent_id
+    )
     return await _one_out(session, ctx, item)
 
 
