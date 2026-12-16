@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 
 import type { Schemas } from '../api/client'
 import { sameBackground } from '../backgrounds/presets'
-import { useCreateList, useDeleteList, useUpdateList } from '../lists/hooks'
+import { useCreateList, useUpdateList } from '../lists/hooks'
 import { MODES } from '../lists/modes'
 import type { ListMode } from '../lists/modes'
 import { NEW_ITEMS_AT } from '../lists/newItems'
@@ -14,7 +14,7 @@ import { projectKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
 import { BackgroundPicker } from './BackgroundPicker'
 import type { PickerValue } from './BackgroundPicker'
-import { Dialog, DIALOG_CANCEL, DIALOG_DANGER, DIALOG_INPUT, DIALOG_LABEL, DIALOG_SUBMIT } from './Dialog'
+import { Dialog, DIALOG_CANCEL, DIALOG_INPUT, DIALOG_LABEL, DIALOG_SUBMIT } from './Dialog'
 import { ErrorMessage } from './ErrorMessage'
 import { ModeIcon } from './ModeBadge'
 
@@ -364,33 +364,6 @@ export function EditListDialog({ list, onClose }: { list: TodoList; onClose: () 
           </button>
         </div>
       </form>
-    </Dialog>
-  )
-}
-
-/** Asks before a list is deleted with its items. */
-export function DeleteListDialog({ list, onClose }: { list: TodoList; onClose: () => void }) {
-  const remove = useDeleteList(list)
-
-  return (
-    <Dialog title={`Delete ${list.name}?`} onClose={onClose}>
-      <p className="mt-2 text-sm text-ink-600">The list is deleted with all its items. This cannot be undone.</p>
-      <div className="mt-4 flex flex-col gap-4">
-        <ErrorMessage error={remove.error} />
-        <div className="flex justify-end gap-2">
-          <button type="button" autoFocus className={DIALOG_CANCEL} onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={remove.isPending}
-            className={DIALOG_DANGER}
-            onClick={() => remove.mutate(undefined, { onSuccess: onClose })}
-          >
-            Delete list
-          </button>
-        </div>
-      </div>
     </Dialog>
   )
 }

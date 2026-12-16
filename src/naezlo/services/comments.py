@@ -60,6 +60,17 @@ async def count_comments(
     return counts
 
 
+async def count_list_comments(session: AsyncSession, todo_list: TodoList) -> int:
+    """How many comments the items of the list have together."""
+    count = await session.scalar(
+        select(func.count())
+        .select_from(ItemComment)
+        .join(Item, Item.id == ItemComment.item_id)
+        .where(Item.list_id == todo_list.id)
+    )
+    return count or 0
+
+
 async def _project_id(session: AsyncSession, item: Item) -> uuid.UUID | None:
     return await session.scalar(select(TodoList.project_id).where(TodoList.id == item.list_id))
 

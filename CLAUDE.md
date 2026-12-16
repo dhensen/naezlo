@@ -612,6 +612,12 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `src/components/barePage.ts` drops the top bar and sidebar), with the whole page behind "Show all items". A display
   never changes items or their order. Browser spec: `frontend/e2e/display.spec.ts`; with
   `SCREENSHOT_DIR=<dir>` it also saves a picture of every display at desktop and phone width.
+- Deleting a list: `components/DeleteListDialog.tsx` (opened from the project page's row and the list page's `ListMenu`)
+  shows `GET /api/lists/{id}/deletion` (`list_deletion` in `services/lists.py`, `useListDeletion`) and needs "delete list"
+  typed. Something new that goes with a list is added to that summary. `useDeleteList(list, onDeleted)` calls `onDeleted`
+  (close or navigate) before the list leaves the cache. Everyone who can see a list, with their access:
+  `list_principals(session, todo_list, project)` in `permissions.py`. Tests: `tests/test_list_deletion.py`,
+  `src/pages/DeleteList.test.tsx`, `frontend/e2e/delete-list.spec.ts`.
 - Where new items go: `TodoList.new_items_at` (`NewItemsAt`: `bottom | top`), applied in `create_item` only
   (at the top it shifts every item with `_shift_positions`); the UI passes `list.new_items_at` to
   `addItem(listId, title, at)` so the optimistic item lands in the same place. Labels: `src/lists/newItems.ts`.

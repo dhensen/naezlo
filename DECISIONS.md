@@ -705,3 +705,13 @@ An item can be split into steps that are ticked off one by one, by people and ag
 - **MCP**: `add_item(parent_item_id?)`; every item has `parent_item_id`, and `get_item` gives `parent` (id and title) and `subtasks` (id, title and status).
 - **UI**: subtasks are rows in their item's row, below a "1/3" that hides and shows them. Done ones stay in their place while the item is open. "Add a subtask" is one of the row's quiet actions and opens a field that stays open for the next one. Ticking an item with open subtasks asks "2 subtasks are still open": "Complete all" sends the subtasks and then the item as ordinary changes; it is not offered when assignment is required and a subtask is not the user's. A subtask without an assignee has the assignee select in its details, so a short step is one line. The focus display shows the subtasks before their item, with "Part of …".
 - **Not done**: making a subtask of an existing item (or the other way round), moving a subtask to another item, and real subtasks from the Todoist import (they are still items with a line in their notes).
+
+## Deleting a list (2026-12-16)
+
+Deleting a list takes everything in it away from everyone, for good, so the dialog shows what that is before it happens.
+
+- **What goes**: `GET /api/lists/{list_id}/deletion` (list admins, like `DELETE`) gives `{open_item_count, done_item_count, comment_count, access: [{kind, id, name, role}]}` and changes nothing. Subtasks count as items, as everywhere. `access` is everyone the list exists for (`list_principals` in `naezlo.permissions`, which `assignable_principals` now filters): people, including the organization's owners and admins, then agents (none on a human-only list), then the pending invitations that the list or its project is shared with. As for members, a grant on the list replaces the one on the project.
+- **Typed confirmation**: the user types "delete list" before the button works (capitals and spaces around it do not matter: phones add them). It is a guard against a slip, so it lives in the UI; the API's `DELETE` is unchanged. Nothing can be deleted while the summary is loading or failed to load.
+- **Where**: "Delete" in the list's row on the project page, as before, and "Delete list…" at the end of the "⋯" menu on the list's own page, which then goes to the project (or to the organization's start page for someone without access to the project). Not on the bare page of the focus display.
+- **Focus** starts on the summary, not in the field: on a phone the keyboard would cover what the user should read.
+- **Not done**: an MCP tool to delete a list (agents cannot), an undo or a trash, and the same confirmation for a project.

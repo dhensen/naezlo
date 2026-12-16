@@ -92,6 +92,9 @@ test('create a list (Human only by default), change it to Mixed, delete it', asy
   await expect(renamed).toBeVisible()
 
   await renamed.getByRole('button', { name: 'Delete Launch checklist' }).click()
+  await expect(remove.getByText('No items')).toBeVisible()
+  await expect(remove.getByRole('button', { name: 'Delete list' })).toBeDisabled()
+  await remove.getByLabel('Type delete list to confirm').fill('delete list')
   await remove.getByRole('button', { name: 'Delete list' }).click()
 
   await expect(remove).toBeHidden()

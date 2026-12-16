@@ -9,9 +9,10 @@ import { ActivityLog } from '../components/ActivityLog'
 import { Backdrop } from '../components/Backdrop'
 import { BackgroundPicker } from '../components/BackgroundPicker'
 import type { PickerValue } from '../components/BackgroundPicker'
+import { DeleteListDialog } from '../components/DeleteListDialog'
 import { Dialog, DIALOG_CANCEL, DIALOG_DANGER, DIALOG_INPUT, DIALOG_LABEL, DIALOG_SUBMIT } from '../components/Dialog'
 import { ErrorMessage } from '../components/ErrorMessage'
-import { DeleteListDialog, EditListDialog, NewListDialog } from '../components/ListDialogs'
+import { EditListDialog, NewListDialog } from '../components/ListDialogs'
 import { ModeBadge } from '../components/ModeBadge'
 import { MyProjectBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ShareProjectDialog } from '../components/ShareDialogs'
@@ -225,7 +226,7 @@ function ListsSection({ project, organization }: { project: Project; organizatio
         <TodoistImportDialog organization={organization} project={project} onClose={close} />
       )}
       {dialog?.kind === 'edit' && <EditListDialog list={dialog.list} onClose={close} />}
-      {dialog?.kind === 'delete' && <DeleteListDialog list={dialog.list} onClose={close} />}
+      {dialog?.kind === 'delete' && <DeleteListDialog list={dialog.list} onClose={close} onDeleted={close} />}
     </section>
   )
 }

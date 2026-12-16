@@ -23,6 +23,8 @@ This is a todolist app. Will be built in public.
 - A background per project and per list: a colour or gradient of a palette, or an uploaded image;
   where its editors allow it, each person may choose their own
 - Done items are listed with the last one completed first
+- Delete a list after seeing what goes with it (items, comments, who loses access) and typing
+  "delete list"
 - Put items in order by dragging them (mouse, finger or keyboard), or move one to the top or the
   bottom in one press
 - Comments on items: progress, questions and decisions by people and agents, next to the

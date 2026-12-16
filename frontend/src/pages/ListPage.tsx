@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { useMe } from '../auth/hooks'
@@ -8,6 +8,7 @@ import { ActivityLog } from '../components/ActivityLog'
 import { Avatar } from '../components/Avatar'
 import { Backdrop } from '../components/Backdrop'
 import { useBarePage } from '../components/barePage'
+import { DeleteListDialog } from '../components/DeleteListDialog'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { EditListDialog } from '../components/ListDialogs'
 import { FocusItem } from '../components/FocusItem'
@@ -72,6 +73,8 @@ function ListView({ organization, listId }: { organization: Organization; listId
   const [sharing, setSharing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [choosingBackground, setChoosingBackground] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   // In the focus display: whether the user asked for the whole list (and the page around it).
   // A link to an item (`?item=<id>`) shows the whole list, with that item's details open.
@@ -208,6 +211,7 @@ function ListView({ organization, listId }: { organization: Organization; listId
               list={current}
               onDisplayChosen={() => setAllShown(false)}
               onChooseBackground={() => setChoosingBackground(true)}
+              onDelete={canAdminister && !bare ? () => setDeleting(true) : null}
             />
           </div>
         </div>
@@ -235,6 +239,18 @@ function ListView({ organization, listId }: { organization: Organization; listId
       {sharing && <ShareListDialog list={current} onClose={() => setSharing(false)} />}
       {editing && <EditListDialog list={current} onClose={() => setEditing(false)} />}
       {choosingBackground && <MyListBackgroundDialog list={current} onClose={() => setChoosingBackground(false)} />}
+      {deleting && (
+        <DeleteListDialog
+          list={current}
+          onClose={() => setDeleting(false)}
+          onDeleted={() =>
+            void navigate(
+              projectIsVisible ? projectPath(organization.slug, current.project_id) : orgPath(organization.slug),
+              { replace: true },
+            )
+          }
+        />
+      )}
     </main>
   )
   return <Backdrop background={current.effective_background}>{page}</Backdrop>
@@ -252,15 +268,17 @@ interface ListMenuProps {
   onDisplayChosen: () => void
   /** "Background…": the user's own background, where the list allows one. */
   onChooseBackground: () => void
+  /** "Delete list…", for those who may. */
+  onDelete: (() => void) | null
 }
 
 /**
  * The "⋯" menu of the list's page. It holds the display: how the page is shown to the user,
  * their own choice, which nobody else sees, and where allowed their own background. Everyone
  * who can read the list gets it, readers included, also on the bare page of the focus display
- * (it is the way back out).
+ * (it is the way back out). For the list's admins it ends with deleting the list.
  */
-function ListMenu({ list, onDisplayChosen, onChooseBackground }: ListMenuProps) {
+function ListMenu({ list, onDisplayChosen, onChooseBackground, onDelete }: ListMenuProps) {
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -339,6 +357,20 @@ function ListMenu({ list, onDisplayChosen, onChooseBackground }: ListMenuProps) 
                 }}
               >
                 Background…
+              </button>
+            </div>
+          )}
+          {onDelete !== null && (
+            <div className="mt-1 border-t border-ink-100 pt-1">
+              <button
+                type="button"
+                className="flex min-h-9 w-full items-center rounded-lg px-2 py-2 text-left text-sm font-medium text-ink-900 hover:bg-red-50 hover:text-red-700"
+                onClick={() => {
+                  setOpen(false)
+                  onDelete()
+                }}
+              >
+                Delete list…
               </button>
             </div>
           )}

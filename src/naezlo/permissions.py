@@ -283,24 +283,17 @@ async def list_access(
     return ListAccess(role=role, mode=todo_list.mode, kind=principal.kind)
 
 
-def _may_change_items(role: ProjectRole | None, todo_list: TodoList, kind: PrincipalKind) -> bool:
-    return role is not None and ListAccess(role=role, mode=todo_list.mode, kind=kind).allows(
-        ListAction.CHANGE_ITEMS
-    )
-
-
-async def assignable_principals(
+async def list_principals(
     session: AsyncSession, todo_list: TodoList, project: Project
-) -> list[Principal]:
-    """Everyone an item of the list can be assigned to: the people and the agents of the
-    organization that may change the list's items (`ListAction.CHANGE_ITEMS`, so the role and
-    the list mode together). People first, each kind by name.
+) -> list[tuple[Principal, ListAccess]]:
+    """Everyone the list exists for, with what they may do with it: the people and the agents
+    of the organization. People first, each kind by name.
 
     The same rules as `list_access`, for every principal of the organization in two queries.
     """
     if todo_list.project_id != project.id:
         raise ValueError("project is not the list's project")
-    found: list[Principal] = []
+    found: list[tuple[Principal, ListAccess]] = []
     user_rows = await session.execute(
         select(User, Membership.role, ListGrant.role, ProjectGrant.role)
         .join(Membership, Membership.user_id == User.id)
@@ -321,8 +314,9 @@ async def assignable_principals(
             role = ProjectRole.ADMIN
         elif list_role is not None:
             role = list_role.project_role
-        if _may_change_items(role, todo_list, PrincipalKind.USER):
-            found.append(Principal.for_user(user, project.organization_id))
+        if role is not None:
+            principal = Principal.for_user(user, project.organization_id)
+            found.append((principal, ListAccess(role, todo_list.mode, principal.kind)))
     if todo_list.mode is ListMode.HUMAN_ONLY:
         return found
     agent_rows = await session.execute(
@@ -342,9 +336,23 @@ async def assignable_principals(
         role = cast("ProjectRole | None", row[2])
         if list_role is not None:
             role = list_role.project_role
-        if _may_change_items(role, todo_list, PrincipalKind.AGENT):
-            found.append(Principal.for_agent(row[0]))
+        if role is not None:
+            principal = Principal.for_agent(row[0])
+            found.append((principal, ListAccess(role, todo_list.mode, principal.kind)))
     return found
+
+
+async def assignable_principals(
+    session: AsyncSession, todo_list: TodoList, project: Project
+) -> list[Principal]:
+    """Everyone an item of the list can be assigned to: those of `list_principals` that may
+    change the list's items (`ListAction.CHANGE_ITEMS`, so the role and the list mode
+    together), in the same order."""
+    return [
+        principal
+        for principal, access in await list_principals(session, todo_list, project)
+        if access.allows(ListAction.CHANGE_ITEMS)
+    ]
 
 
 async def list_accesses(
