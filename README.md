@@ -34,7 +34,9 @@ This is a todolist app. Will be built in public.
 - Due dates on items: the row says "Today", "Tomorrow", "Mon" or "15 Dec", red when overdue
 - Agents record the session they work in on an item and on their comments (such as
   `claude --resume <id>` and the working directory), so people can find and resume it later
-- Link to an item (`/i/<id>`, "Copy link" in its details), and "Copy for agent": a prompt to
+- Press an item to work on it: beside the list on a wide screen, over the whole screen on a phone;
+  its "⋯" menu has everything else
+- Link to an item (`/i/<id>`, "Copy link" in its menu), and "Copy for agent": a prompt to
   paste into an agent such as Claude Code that has it claim, work on and complete the item
 - Import a project from Todoist (its CSV export): sections become lists, subtasks, comments, due
   dates (also relative ones such as "in 3 days"), labels and priorities come along

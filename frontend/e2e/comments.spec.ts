@@ -29,15 +29,14 @@ test('a person comments on an item, sees the count, and deletes the comment', as
   const items = page.getByRole('list', { name: 'Open items' })
   await expect(items.getByRole('img', { name: /comments?$/ })).toHaveCount(0)
 
-  // The details: who added the item, then the comments with a field to add one.
+  // The opened item: the comments, who added it, and a field to add a comment.
   await page.getByRole('button', { name: 'Details of Write copy' }).click()
-  await expect(page.getByText('Added by')).toBeVisible()
-  await expect(page.getByText('Added by').locator('..')).toContainText(user.name)
+  await expect(page.getByRole('button', { name: /^Added by/ })).toContainText(user.name)
   const comments = page.getByRole('region', { name: 'Comments on Write copy' })
-  const field = comments.getByRole('textbox', { name: 'Comment on Write copy' })
+  const field = page.getByRole('textbox', { name: 'Comment on Write copy' })
   await field.fill('First draft is in the shared folder.\nReview welcome.')
   const answered = page.waitForResponse((response) => response.request().method() === 'POST')
-  await comments.getByRole('button', { name: 'Comment', exact: true }).click()
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   expect((await answered).status()).toBe(201)
 
   const mine = comments.getByRole('article', { name: `Comment by ${user.name}` })
@@ -49,7 +48,6 @@ test('a person comments on an item, sees the count, and deletes the comment', as
   // Stored: still there after a reload.
   await page.reload()
   await expect(items.getByRole('img', { name: '1 comment' })).toBeVisible()
-  await page.getByRole('button', { name: 'Details of Write copy' }).click()
   await expect(mine).toContainText('First draft is in the shared folder.')
 
   // Deleting asks in the row first.
@@ -69,9 +67,8 @@ test.describe('on a phone', () => {
     await page.goto(await listWithItem(page))
 
     await page.getByRole('button', { name: 'Details of Write copy' }).tap()
-    const comments = page.getByRole('region', { name: 'Comments on Write copy' })
-    await expect(comments.getByRole('textbox', { name: 'Comment on Write copy' })).toHaveCSS('font-size', '16px')
-    const box = await comments.getByRole('button', { name: 'Comment', exact: true }).boundingBox()
+    await expect(page.getByRole('textbox', { name: 'Comment on Write copy' })).toHaveCSS('font-size', '16px')
+    const box = await page.getByRole('button', { name: 'Comment', exact: true }).boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(36)
     const overflow = await page.evaluate<number>(
       'document.documentElement.scrollWidth - document.documentElement.clientWidth',

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 export interface TestUser {
   email: string
@@ -40,4 +40,24 @@ export async function signOut(page: Page, user: TestUser): Promise<void> {
   await page.getByRole('button', { name: `Account: ${user.name}` }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL('/login')
+}
+
+/** Opens an item of the list that is on the page; gives the opened item. */
+export async function openItem(page: Page, title: string): Promise<Locator> {
+  await page.getByRole('button', { name: `Details of ${title}`, exact: true }).click()
+  const opened = page.getByRole('dialog', { name: `Details of ${title}` })
+  await expect(opened).toBeVisible()
+  return opened
+}
+
+/** Closes the opened item, with the button that leads back to the list. */
+export async function closeItem(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Close details/ }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+}
+
+/** Chooses something from the "⋯" menu of an item's row. */
+export async function chooseAction(page: Page, title: string, action: string): Promise<void> {
+  await page.getByRole('list').getByRole('button', { name: `More actions for ${title}`, exact: true }).first().click()
+  await page.getByRole('group', { name: `Actions for ${title}` }).getByRole('button', { name: action }).click()
 }

@@ -715,3 +715,15 @@ Deleting a list takes everything in it away from everyone, for good, so the dial
 - **Where**: "Delete" in the list's row on the project page, as before, and "Delete list…" at the end of the "⋯" menu on the list's own page, which then goes to the project (or to the organization's start page for someone without access to the project). Not on the bare page of the focus display.
 - **Focus** starts on the summary, not in the field: on a phone the keyboard would cover what the user should read.
 - **Not done**: an MCP tool to delete a list (agents cannot), an undo or a trash, and the same confirmation for a project.
+
+## The item's row and the opened item (2026-12-16)
+
+The row had grown to ten controls and, on a phone, 132px for an item with nothing but a title. The rule now: **the row is for scanning and ticking off, the opened item is for working on it**, and everything has one place. This replaces what the sections above say about where things are in the row and its details.
+
+- **The row** (`components/ItemRow.tsx`): handle, tick box, title and "⋯". Below the title a quiet line with only what is filled in: the assignee, "1/3" for the subtasks, the due date, the number of comments, a mark for notes. Nothing for an empty field, so an item with a title alone is one line of 45px. Pressing the title or the quiet line opens the item. "Added by an agent" and "Unassigned" left the row.
+- **"⋯"** (`ItemMenu` on `OptionsMenu`) holds everything else, the same at every width: pick up, assign to, due date, add a subtask; copy for agent, copy link; move to top or bottom; delete (which still asks in the row). It comes up from the bottom of a phone. Only where assignment is required "Pick up" stays on the row: nobody can tick a free item off there, so it is the first step.
+- **The opened item** (`components/ItemPanel.tsx`) stands beside the list from 1280px, and covers the whole page below that. One element for both, placed by CSS. It is in the address (`?item=<id>`), so a link opens the same thing and the browser's "back" closes it; another item that is opened replaces it, so "back" always leads to the list (`items/useOpenedItem.ts`). Closing gives the focus back to the row.
+- **No "Save"**: the title, the notes and the due date are fields that save when they are left, also by closing the item or going back (`useFlushOnUnmount`); Escape keeps the old text. A comment that was not sent stays until the page is left.
+- **Who and when** is one closed line at the end, "Added by Ada, 16 Dec 2026", which opens to who completed the item and the agent session.
+- **Subtasks** start folded on a phone and unfolded on a wider screen. The opened item always shows them.
+- **Later things have a place**: a card of a board is this row without the handle, with the column as a line under the due date; a time, reminders and repeating go behind the due date; a list across projects is this row with the list's name in the quiet line.

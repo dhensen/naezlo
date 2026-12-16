@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 
 import type { Schemas } from '../api/client'
 import { ACME, ADA_IN_ORGS, apiError, BETA, item, json, mockApi, project, todoList } from '../test/api'
+import { chooseAction, openItem, openMenu } from '../test/items'
 import { renderApp } from '../test/render'
 
 type Routes = Parameters<typeof mockApi>[0]
@@ -154,12 +155,13 @@ test('the checkbox completes an item and reopens it', async () => {
   expect(patch.bodies).toEqual([{ status: 'done' }, { status: 'open' }])
 })
 
-test('the title is edited in place: Enter saves, Escape and an empty title do not', async () => {
+test('the title is edited in the opened item: Enter saves, Escape and an empty title do not', async () => {
   const patch = recorded((body: { title: string }) => json({ ...MILK, title: body.title }))
   mockApi({ ...routes(), [`PATCH /api/items/${MILK.id}`]: patch.route })
   renderApp(PAGE)
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit title of Buy milk' }))
+  await openItem('Buy milk')
+  await userEvent.click(screen.getByRole('button', { name: 'Edit title of Buy milk' }))
   const field = screen.getByRole('textbox', { name: 'Title' })
   expect(field).toHaveFocus()
   expect(field).toHaveValue('Buy milk')
@@ -183,32 +185,35 @@ test('the title is edited in place: Enter saves, Escape and an empty title do no
   expect(patch.bodies).toHaveLength(1)
 })
 
-test('notes are edited in an area that opens under the item', async () => {
+test('notes are edited in the opened item and saved when the field is left', async () => {
   const patch = recorded((body: { notes: string | null }) => json({ ...BREAD, notes: body.notes }))
   mockApi({ ...routes(), [`PATCH /api/items/${BREAD.id}`]: patch.route })
   renderApp(PAGE)
 
   const toggle = await screen.findByRole('button', { name: 'Details of Bake bread' })
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByRole('textbox', { name: 'Notes of Bake bread' })).not.toBeInTheDocument()
-  await userEvent.click(toggle)
+  expect(screen.getAllByRole('img', { name: 'Has notes' })).toHaveLength(1)
+  await openItem('Bake bread')
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const area = screen.getByRole('textbox', { name: 'Notes of Bake bread' })
   expect(area).toHaveValue('Sourdough.')
-  expect(screen.getByRole('button', { name: 'Save notes' })).toBeDisabled()
 
+  // Escape keeps the old notes, and the item stays open.
+  await userEvent.type(area, ' Gone{Escape}')
+  expect(area).toHaveValue('Sourdough.')
   await userEvent.type(area, ' Two loaves.')
-  await userEvent.click(screen.getByRole('button', { name: 'Save notes' }))
+  expect(patch.bodies).toEqual([])
+  await userEvent.tab()
   await waitFor(() => expect(patch.bodies).toEqual([{ notes: 'Sourdough. Two loaves.' }]))
   expect(area).toHaveValue('Sourdough. Two loaves.')
 
-  // Emptied notes are removed.
+  // Emptied notes are removed. Closing the item saves what was typed too.
   await userEvent.clear(area)
-  await userEvent.click(screen.getByRole('button', { name: 'Save notes' }))
+  await userEvent.keyboard(' ')
+  await userEvent.click(screen.getByRole('button', { name: 'Close details, back to Backlog' }))
   await waitFor(() => expect(patch.bodies).toEqual([{ notes: 'Sourdough. Two loaves.' }, { notes: null }]))
-
-  await userEvent.click(screen.getByRole('button', { name: 'Close' }))
-  expect(screen.queryByRole('textbox', { name: 'Notes of Bake bread' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: 'Has notes' })).not.toBeInTheDocument()
 })
 
 test('deleting asks in the row first', async () => {
@@ -216,14 +221,36 @@ test('deleting asks in the row first', async () => {
   mockApi({ ...routes(), [`DELETE /api/items/${BREAD.id}`]: remove.route })
   renderApp(PAGE)
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete Bake bread' }))
+  await chooseAction('Bake bread', 'Delete')
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(remove.bodies).toHaveLength(0)
   expect(titles()).toEqual(['Buy milk', 'Bake bread', 'Boil eggs'])
 
-  await userEvent.click(screen.getByRole('button', { name: 'Delete Bake bread' }))
+  await chooseAction('Bake bread', 'Delete')
   await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
   await waitFor(() => expect(titles()).toEqual(['Buy milk', 'Boil eggs']))
+  await waitFor(() => expect(remove.bodies).toHaveLength(1))
+})
+
+test('deleting the opened item closes it', async () => {
+  const remove = recorded(() => new Response(null, { status: 204 }))
+  mockApi({ ...routes(), [`DELETE /api/items/${BREAD.id}`]: remove.route })
+  renderApp(PAGE)
+
+  const opened = await openItem('Bake bread')
+  await userEvent.click(within(opened).getByRole('button', { name: 'More actions for Bake bread' }))
+  await userEvent.click(within(opened).getByRole('button', { name: 'Delete' }))
+  // Escape takes the question away, not the item.
+  await userEvent.keyboard('{Escape}')
+  expect(within(opened).queryByRole('button', { name: 'Yes, delete' })).not.toBeInTheDocument()
+  await userEvent.click(within(opened).getByRole('button', { name: 'More actions for Bake bread' }))
+  await userEvent.click(within(opened).getByRole('button', { name: 'Delete' }))
+  await userEvent.click(within(opened).getByRole('button', { name: 'Yes, delete' }))
+
+  await waitFor(() => expect(titles()).toEqual(['Buy milk', 'Boil eggs']))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText('That item is not in this list any more.')).not.toBeInTheDocument()
+  expect(screen.getByTestId('location')).toHaveTextContent(PAGE)
   await waitFor(() => expect(remove.bodies).toHaveLength(1))
 })
 
@@ -247,20 +274,20 @@ test('open items have a drag handle and move to the top or the bottom in one pre
   expect(screen.getByRole('button', { name: 'Move Boil eggs' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Done (1)' }))
   expect(screen.queryByRole('button', { name: 'Move Make tea' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Move Make tea to top' })).not.toBeInTheDocument()
+  expect(within(await openMenu('Make tea')).queryByRole('button', { name: /^Move to/ })).not.toBeInTheDocument()
   // Already there: switched off.
-  expect(screen.getByRole('button', { name: 'Move Buy milk to top' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Move Boil eggs to bottom' })).toBeDisabled()
+  expect(within(await openMenu('Buy milk')).getByRole('button', { name: 'Move to top' })).toBeDisabled()
+  expect(within(await openMenu('Boil eggs')).getByRole('button', { name: 'Move to bottom' })).toBeDisabled()
 
-  screen.getByRole('button', { name: 'Move Buy milk to bottom' }).focus()
+  const menu = await openMenu('Buy milk')
+  within(menu).getByRole('button', { name: 'Move to bottom' }).focus()
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(titles()).toEqual(['Bake bread', 'Boil eggs', 'Buy milk']))
-  // At the bottom that button is switched off: the focus goes to the item's handle.
-  expect(screen.getByRole('button', { name: 'Move Buy milk to bottom' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Move Buy milk' })).toHaveFocus()
+  // The keyboard stays with the item.
+  expect(screen.getByRole('button', { name: 'More actions for Buy milk' })).toHaveFocus()
   await waitFor(() => expect(moveMilk.bodies).toEqual([{ before_item_id: null }]))
 
-  await userEvent.click(screen.getByRole('button', { name: 'Move Boil eggs to top' }))
+  await chooseAction('Boil eggs', 'Move to top')
   await waitFor(() => expect(titles()).toEqual(['Boil eggs', 'Bake bread', 'Buy milk']))
   // Before the bread, the first open item: the done tea stays where it is.
   await waitFor(() => expect(moveEggs.bodies).toEqual([{ before_item_id: BREAD.id }]))
@@ -348,29 +375,25 @@ test('an AI-only list is read-only for a person, with a notice that agents manag
   expect(screen.queryByRole('button', { name: /^(Move|Delete|Edit title)/ })).not.toBeInTheDocument()
 })
 
-test('items that an agent added or completed carry a marker', async () => {
+test('the opened item says whether an agent added or completed it; the rows do not', async () => {
   mockApi(
     routes(BACKLOG, [
       MILK,
       item(BACKLOG, 'i2', 'Write report', { position: 2, created_by: CLAUDE }),
       { ...TEA, position: 3, completed_by: CLAUDE },
-      // Reopened: who completed it before does not matter any more.
-      item(BACKLOG, 'i5', 'Plan trip', { position: 4, created_by: CLAUDE, status: 'done', completed_by: CLAUDE }),
     ]),
   )
   renderApp(PAGE)
 
-  const [milk, report] = within(await openItems()).getAllByRole('listitem')
-  expect(within(milk).queryByText(/agent/)).not.toBeInTheDocument()
-  expect(within(report).getByText('Added by an agent')).toBeInTheDocument()
-  expect(within(report).queryByText('Completed by an agent')).not.toBeInTheDocument()
+  const report = await openItem('Write report')
+  expect(within(await openItems()).queryByText(/agent/)).not.toBeInTheDocument()
+  expect(within(report).getByRole('button', { name: /^Added by Claude \(agent\), / })).toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('button', { name: 'Done (2)' }))
-  const [tea, trip] = within(screen.getByRole('list', { name: 'Done items' })).getAllByRole('listitem')
-  expect(within(tea).getByText('Completed by an agent')).toBeInTheDocument()
-  expect(within(tea).queryByText('Added by an agent')).not.toBeInTheDocument()
-  expect(within(trip).getByText('Added by an agent')).toBeInTheDocument()
-  expect(within(trip).getByText('Completed by an agent')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Done (1)' }))
+  const tea = await openItem('Make tea')
+  expect(within(tea).queryByText('Done by')).not.toBeInTheDocument()
+  await userEvent.click(within(tea).getByRole('button', { name: /^Added by / }))
+  expect(within(tea).getByText('Done by').parentElement).toHaveTextContent(/Claude\s*\(agent\)/)
 })
 
 test('an empty list says so, and a list without open items too', async () => {
@@ -424,7 +447,7 @@ test('a list on the project page links to its own page', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'Backlog' })).toBeInTheDocument()
 })
 
-test('an item is picked up, given to someone else and unassigned', async () => {
+test('an item is picked up from its menu, and given to someone else in the opened item', async () => {
   const put = recorded((body: { kind: 'user' | 'agent'; id: string }) =>
     json({ ...MILK, assignee: [ME, GRACE_ASSIGNEE, CLAUDE].find((assignee) => assignee.id === body.id) ?? null }),
   )
@@ -436,23 +459,31 @@ test('an item is picked up, given to someone else and unassigned', async () => {
   })
   renderApp(PAGE)
 
+  // Nobody works on it: the row says nothing about that.
+  const [milk] = within(await openItems()).getAllByRole('listitem')
+  expect(within(milk).queryByText(/Assigned|Unassigned|Pick up/)).not.toBeInTheDocument()
+  await waitFor(async () => {
+    const menu = within(milk).queryByRole('group') ?? (await openMenu('Buy milk'))
+    expect(within(menu).getByRole('button', { name: 'Pick up' })).toBeInTheDocument()
+  })
+  await userEvent.click(within(milk).getByRole('button', { name: 'Pick up' }))
+  expect(await within(milk).findByText('You')).toBeInTheDocument()
+  expect(within(await openMenu('Buy milk')).queryByRole('button', { name: 'Pick up' })).not.toBeInTheDocument()
+
+  // "Assign to…" opens the item, at that field.
+  await userEvent.click(within(milk).getByRole('button', { name: 'Assign to…' }))
   const select = await screen.findByRole('combobox', { name: 'Assignee of Buy milk' })
-  expect(select).toHaveValue('')
-  await waitFor(() =>
-    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Unassigned',
-      `${ME.name} (you)`,
-      'Grace Hopper',
-      'Claude (agent)',
-    ]),
-  )
-
-  await userEvent.click(screen.getByRole('button', { name: 'Pick up Buy milk' }))
-  await waitFor(() => expect(select).toHaveValue(`user:${ME.id}`))
-  expect(screen.queryByRole('button', { name: 'Pick up Buy milk' })).not.toBeInTheDocument()
-
+  expect(select).toHaveFocus()
+  expect(select).toHaveValue(`user:${ME.id}`)
+  expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Unassigned',
+    `${ME.name} (you)`,
+    'Grace Hopper',
+    'Claude (agent)',
+  ])
   await userEvent.selectOptions(select, 'Claude (agent)')
   await waitFor(() => expect(select).toHaveValue(`agent:${CLAUDE.id}`))
+  expect(within(milk).getByText('Claude')).toBeInTheDocument()
   expect(put.bodies).toEqual([
     { kind: 'user', id: ME.id },
     { kind: 'agent', id: CLAUDE.id },
@@ -482,7 +513,7 @@ test('where assignment is required only your own items can be ticked off', async
   // Claude's item and the one nobody picked up yet: no checkbox.
   expect(screen.queryByRole('checkbox', { name: 'Mark Bake bread as done' })).not.toBeInTheDocument()
   expect(screen.queryByRole('checkbox', { name: 'Mark Boil eggs as done' })).not.toBeInTheDocument()
-  expect(screen.getByRole('combobox', { name: 'Assignee of Bake bread' })).toHaveValue(`agent:${CLAUDE.id}`)
+  expect(screen.getByText('Claude').parentElement).toHaveTextContent('Assigned to Claude (agent)')
   expect(await screen.findByRole('button', { name: 'Pick up Boil eggs' })).toBeInTheDocument()
   // A done item can be reopened by anyone.
   await userEvent.click(screen.getByRole('button', { name: 'Done (1)' }))
@@ -801,4 +832,41 @@ test('a viewer gets no "Edit list" button', async () => {
 
   await openItems()
   expect(screen.queryByRole('button', { name: 'Edit list' })).not.toBeInTheDocument()
+})
+
+test('an item opens in the address: closing and "back" lead to the list, another item takes its place', async () => {
+  mockApi(routes())
+  renderApp(PAGE)
+  const location = () => screen.getByTestId('location').textContent
+
+  const milk = await openItem('Buy milk')
+  expect(location()).toBe(`${PAGE}?item=${MILK.id}`)
+  expect(milk).toHaveFocus()
+  await openItem('Bake bread')
+  expect(location()).toBe(`${PAGE}?item=${BREAD.id}`)
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+
+  // Escape closes it, and the keyboard is back at its row.
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(location()).toBe(PAGE))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Details of Bake bread' })).toHaveFocus()
+
+  // Pressing the row again closes it as well.
+  await openItem('Buy milk')
+  await userEvent.click(screen.getByRole('button', { name: 'Details of Buy milk' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await waitFor(() => expect(location()).toBe(PAGE))
+})
+
+test('a comment that was not sent is still there after another item was looked at', async () => {
+  mockApi(routes())
+  renderApp(PAGE)
+
+  await openItem('Buy milk')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Comment on Buy milk' }), 'Two litres')
+  await openItem('Bake bread')
+  expect(screen.getByRole('textbox', { name: 'Comment on Bake bread' })).toHaveValue('')
+  await openItem('Buy milk')
+  expect(screen.getByRole('textbox', { name: 'Comment on Buy milk' })).toHaveValue('Two litres')
 })

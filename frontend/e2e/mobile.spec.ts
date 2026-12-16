@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { signIn } from './helpers.ts'
+import { closeItem, openItem, signIn } from './helpers.ts'
 
 // A small phone, held upright, with a finger instead of a mouse.
 test.use({ viewport: { width: 375, height: 667 }, hasTouch: true })
@@ -49,13 +49,19 @@ test('on a phone the projects are on the start page and a list is worked through
 
   // A title without a space wraps instead of widening the page.
   const items = page.getByRole('list', { name: 'Open items' })
-  await expect(items.getByRole('button', { name: `Edit title of ${LONG_WORD}` })).toBeVisible()
+  await expect(items.getByRole('button', { name: `Details of ${LONG_WORD}` })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // Fields are 16px, or Safari zooms in when one gets the focus.
-  for (const field of [page.getByLabel('Add an item'), page.getByRole('combobox', { name: 'Assignee of Buy milk' })]) {
+  await expect(page.getByLabel('Add an item')).toHaveCSS('font-size', '16px')
+  const opened = await openItem(page, 'Buy milk')
+  for (const field of [
+    opened.getByRole('combobox', { name: 'Assignee of Buy milk' }),
+    opened.getByRole('textbox', { name: 'Notes of Buy milk' }),
+  ]) {
     await expect(field).toHaveCSS('font-size', '16px')
   }
+  await closeItem(page)
 
   // What is pressed is big enough for a thumb.
   for (const target of [
@@ -70,13 +76,12 @@ test('on a phone the projects are on the start page and a list is worked through
     expect(box?.height).toBeGreaterThanOrEqual(36)
   }
 
-  // Moving to the bottom and deleting wait behind "More" (dragging is in reorder.spec.ts).
-  await expect(page.getByRole('button', { name: 'Delete Buy milk' })).toBeHidden()
-  await expect(page.getByRole('button', { name: 'Move Buy milk to bottom' })).toBeHidden()
+  // Moving to the bottom and deleting wait behind the "⋯" (dragging is in reorder.spec.ts).
   await page.getByRole('button', { name: 'More actions for Buy milk' }).tap()
-  await page.getByRole('button', { name: 'Move Buy milk to bottom' }).tap()
+  await page.getByRole('button', { name: 'Move to bottom' }).tap()
   await expect(items.getByRole('listitem').last()).toContainText('Buy milk')
-  await page.getByRole('button', { name: 'Delete Buy milk' }).tap()
+  await page.getByRole('button', { name: 'More actions for Buy milk' }).tap()
+  await page.getByRole('button', { name: 'Delete' }).tap()
   await page.getByRole('button', { name: 'Yes, delete' }).tap()
   await expect(items.getByText('Buy milk')).toBeHidden()
 

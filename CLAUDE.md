@@ -457,11 +457,20 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   checkbox, not `.check()` / `.uncheck()` (they fail when the box leaves the list), and wrap an action in
   `saved(page, method, action)` (`frontend/e2e/items.spec.ts`) before a reload, so the request is done.
 - Reordering items: drag and drop with @dnd-kit (`SortableItems` in `frontend/src/components/SortableItems.tsx`,
-  `useSortableRow` / `useDroppedOrder` in `components/sortable.ts`), plus "Move to top" / "Move to bottom" in the row's
-  quiet actions. Both end in one `move` `ItemChange` from `moveAmongOpen(items, item, index)` (`src/items/hooks.ts`),
-  which keeps done items in place. The handle is named "Move <title>": in Playwright use `{ exact: true }`, or
-  "Move <title> to top" matches too. A drag only starts on the handle (`touch-none`). Browser drags (mouse, keyboard,
+  `useSortableRow` / `useDroppedOrder` in `components/sortable.ts`), plus "Move to top" / "Move to bottom" in the item's
+  "⋯" menu. Both end in one `move` `ItemChange` from `moveAmongOpen(items, item, index)` (`src/items/hooks.ts`),
+  which keeps done items in place. The handle is named "Move <title>". A drag only starts on the handle (`touch-none`). Browser drags (mouse, keyboard,
   touch through CDP `Input.dispatchTouchEvent`) are in `frontend/e2e/reorder.spec.ts`; jsdom cannot drag.
+- The row is for scanning and ticking off, the opened item for working on it (DECISIONS.md, "The item's row and the
+  opened item"). `ItemRow` (`components/ItemRow.tsx`) shows only what is filled in, in the quiet line under the title;
+  an action goes in `ItemMenu`, a field in `ItemPanel` (`components/ItemPanel.tsx`, parts in `ItemParts.tsx` and
+  `ItemDetails.tsx`), never a new control on the row. All of them take one `ItemsContext` (`src/items/rows.ts`).
+  What is opened is in the address (`useOpenedItem`, `src/items/useOpenedItem.ts`). A field there has no "Save": it
+  saves on blur and with `useFlushOnUnmount`, and an Escape that it uses itself calls `preventDefault()`, or the item
+  closes. The panel is `role="dialog"` "Details of <title>", opened by the button of that name in the row. With it open
+  on a wide screen the item's tick box and its subtasks are on the page twice: look `within` the panel or the list.
+  Helpers: `openItem`, `openMenu`, `chooseAction` (`src/test/items.ts`) and `openItem`, `closeItem`, `chooseAction`
+  (`frontend/e2e/helpers.ts`). Browser spec: `frontend/e2e/opened-item.spec.ts` (with `SCREENSHOT_DIR` also pictures).
 - Vitest fixture `item(list, id, title, overrides)` (`src/test/api.ts`); a test that renders a list
   page mocks `GET /api/lists/<id>` and `GET /api/lists/<id>/items`. `recorded(answer)` in
   `src/pages/ListPage.test.tsx` gives a route that keeps the request bodies.
@@ -531,23 +540,23 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `update_item`; 409 `item_not_assigned` / `item_assigned_to_other`). A new rule about who may
   complete an item goes there, not in a route or a tool. MCP: `claim_item`, `release_item`.
 - Assignment in the UI: an `assign` `ItemChange` (`src/items/hooks.ts`, with `useAssignees`,
-  `sameAssignee`), `AssigneeControl` in `ListPage.tsx`, the toggle in `ListFields`
+  `sameAssignee`), `AssigneeControl` / `AssigneeMark` in `components/ItemParts.tsx`, the toggle in `ListFields`
   (`components/ListDialogs.tsx`). Tests: `tests/test_assignment.py`, `frontend/e2e/assignment.spec.ts`.
 - Links to an item: `/i/<id>` (`pages/ItemLinkPage.tsx`, on `GET /api/items/{id}/location`) goes on to
-  the list page with `?item=<id>` (`LINKED_ITEM_PARAM`), which opens that item's details. Build them with
+  the list page with `?item=<id>` (`LINKED_ITEM_PARAM`), which opens that item (`ItemPanel`). Build them with
   `frontend/src/items/links.ts` (`itemUrl(publicBaseUrl, id)`, `linkedItemPath`, `agentPrompt`) and on the
-  backend with `Settings.item_url(id)`; MCP items carry it as `url` (`ctx.settings` in a tool). The copy
-  buttons are `ItemLinks` (`components/ItemDetails.tsx`); tests in `src/pages/ItemLink.test.tsx` and
+  backend with `Settings.item_url(id)`; MCP items carry it as `url` (`ctx.settings` in a tool). They
+  are copied from the item's "⋯" menu; tests in `src/pages/ItemLink.test.tsx` and
   `frontend/e2e/item-links.spec.ts` (a context with clipboard permissions).
 - Phone width (below `sm`, 640px) is a first-class layout; `frontend/e2e/mobile.spec.ts` checks it at
   375px with touch. Rules: a page never scrolls sideways (free text gets `wrap-anywhere`, not
   `break-words`); anything pressed is at least 36px in both directions below `sm` (`min-h-9 min-w-9`,
-  see `ROW_BUTTON_SIZE` in `ListPage.tsx`); fields are 16px there (the rule in `src/index.css`, so
+  measured by `expectThumbSized` in `frontend/e2e/opened-item.spec.ts`); fields are 16px there (the rule in `src/index.css`, so
   Safari does not zoom); page padding is `p-4 sm:p-6`; full height is `min-h-dvh`, not `min-h-screen`.
 - One DOM for both widths: no second, phone-only copy of a control (jsdom has no CSS, so vitest would
-  find both). Rearrange with `sm:` classes (`sm:contents`, grid placement) or hide a secondary group
-  behind a toggle that is `sm:hidden` while the group itself is `hidden sm:flex` (the "More actions"
-  button of an item row). A table that gets too wide becomes stacked rows below `sm` (`MEMBER_ROW`).
+  find both). Rearrange with `sm:` / `xl:` classes (`sm:contents`, grid placement; the "⋯" menu is a
+  sheet at the bottom of a phone, `ItemPanel` a column beside the list from `xl`). What CSS cannot say
+  (folded at first, `aria-modal`) asks `useMediaQuery`; without `matchMedia` (vitest) that is a wide screen. A table that gets too wide becomes stacked rows below `sm` (`MEMBER_ROW`).
 - The top bar is `h-14`; the sidebar drawer and its backdrop are `fixed top-14` below `md` and lock
   the page scroll while open, as `<Dialog>` does. A dialog sits at the top of a phone screen so the
   on-screen keyboard does not cover its fields.
@@ -645,16 +654,16 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `ItemComment.agent_session`, `ItemAgentSession` and `clean_agent_session` (`services/items.py`); MCP `session`
   on `claim_item` (via `assign_item(..., agent_session=)`), `add_item`, `update_item`, `add_comment`,
   `complete_item` (fills an empty item field only). What to put there is `SESSION_HINT` (`mcp_server/tools.py`) and the
-  server instructions. UI: `ItemAgentSession` in `components/ItemDetails.tsx`. Tests: `tests/test_agent_session.py`,
+  server instructions. UI: `ItemAgentSession` in `components/ItemDetails.tsx`,
+  behind the opened item's "Added by …" line (`ItemRecord`). Tests: `tests/test_agent_session.py`,
   `src/pages/ItemAgentSession.test.tsx`, `frontend/e2e/item-fields.spec.ts`.
 - Due dates: `Item.due_on` (a date), `ItemDueOn` (`services/items.py`, ISO `YYYY-MM-DD` only, `ISO_DATE`); MCP
   `due_on` text on `add_item` / `update_item` (`_due_on` in `mcp_server/tools.py`, 422 `invalid_due_on`). UI: the row
-  label `DueDate` (`ListPage.tsx`) on `dueLabel` / `formatDueDate` (`src/items/due.ts`), the field `ItemDueDate`
+  label `DueDate` (`components/ItemParts.tsx`) on `dueLabel` / `formatDueDate` (`src/items/due.ts`), the field `ItemDueDate`
   (`components/ItemDetails.tsx`, saves on blur or Enter). In vitest fake only the clock:
   `vi.useFakeTimers({ toFake: ['Date'] })` (`src/pages/DueDates.test.tsx`). Playwright: `getByLabel('Due date',
   { exact: true })` ("Clear due date" matches too).
-- Comments in the UI: `ItemHistory` and `ItemComments` (`components/ItemDetails.tsx`) in the row's details
-  ("Details of <title>"), hooks in `src/comments/hooks.ts` (`useComments`, `commentsKey(item)` under
+- Comments in the UI: `ItemComments` and `ItemCommentForm` (`components/ItemDetails.tsx`) in the opened item, hooks in `src/comments/hooks.ts` (`useComments`, `commentsKey(item)` under
   `['lists', <id>, ...]`, `useAddComment`, `useDeleteComment`, which also update the item's
   `comment_count`). Comments are `<article>`s named "Comment by <name>"; the row's count is
   `role="img"` named "3 comments". Vitest fixture `comment(item, id, text, overrides)`; a test that opens

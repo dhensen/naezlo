@@ -31,7 +31,7 @@ async function openList(page: Page, titles: string[]) {
 
 /** The titles of the open items, top to bottom. */
 function openTitles(page: Page) {
-  return page.getByRole('list', { name: 'Open items' }).getByRole('button', { name: /^Edit title of / })
+  return page.getByRole('list', { name: 'Open items' }).getByRole('button', { name: /^Details of / })
 }
 
 function handle(page: Page, title: string) {
@@ -157,7 +157,7 @@ test.describe('on a phone', () => {
       }
     })
     const scrolled = await page.evaluate<number>('window.scrollY')
-    const text = await centre(page.getByRole('button', { name: 'Edit title of Chore 3' }))
+    const text = await centre(page.getByRole('button', { name: 'Details of Chore 3' }))
     await swipe({ x: text.x, y: text.y }, text.y - 250)
     await expect.poll(() => page.evaluate<number>('window.scrollY')).toBeGreaterThan(scrolled + 100)
     expect(sent).toEqual([])

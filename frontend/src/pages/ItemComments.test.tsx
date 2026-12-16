@@ -58,6 +58,7 @@ test('the details show the notes, who added the item and when, and the comments 
 
   const comments = await openDetails('Write copy')
   expect(screen.getByRole('textbox', { name: 'Notes of Write copy' })).toHaveValue('Home page and about page.')
+  await userEvent.click(screen.getByRole('button', { name: /^Added by Claude \(agent\), / }))
   const added = screen.getByText('Added by').parentElement
   expect(added).toHaveTextContent('Claude')
   expect(added).toHaveTextContent('(agent)')
@@ -77,6 +78,7 @@ test('a done item says who completed it', async () => {
 
   await userEvent.click(await screen.findByRole('button', { name: /^Done \(1\)/ }))
   await openDetails('Buy domain')
+  await userEvent.click(screen.getByRole('button', { name: /^Added by/ }))
   expect(screen.getByText('Done by').parentElement).toHaveTextContent('Ada Lovelace')
 })
 
@@ -94,8 +96,8 @@ test('adding a comment shows it and counts it', async () => {
 
   await userEvent.click(await screen.findByRole('button', { name: /^Done \(1\)/ }))
   const comments = await openDetails('Buy domain')
-  const field = within(comments).getByRole('textbox', { name: 'Comment on Buy domain' })
-  const send = within(comments).getByRole('button', { name: 'Comment' })
+  const field = screen.getByRole('textbox', { name: 'Comment on Buy domain' })
+  const send = screen.getByRole('button', { name: 'Comment' })
   expect(send).toBeDisabled()
   await userEvent.type(field, '  Renewed for two years. ')
   await userEvent.click(send)
@@ -138,6 +140,6 @@ test('without the comment action there is no field to add one', async () => {
 
   const comments = await openDetails('Write copy')
   expect(await within(comments).findAllByRole('article')).toHaveLength(2)
-  expect(within(comments).queryByRole('textbox')).not.toBeInTheDocument()
-  expect(within(comments).queryByRole('button', { name: 'Comment' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: /^Comment on/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Comment' })).not.toBeInTheDocument()
 })
