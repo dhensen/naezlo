@@ -1633,6 +1633,11 @@ export interface components {
         ItemIn: {
             /** Notes */
             notes?: string | null;
+            /**
+             * Parent Id
+             * @description Make it a subtask of this item of the same list, after its other subtasks
+             */
+            parent_id?: string | null;
             /** Title */
             title: string;
         };
@@ -1667,8 +1672,9 @@ export interface components {
         };
         /**
          * ItemMove
-         * @description Where the item goes: before this item of the same list, or to the end when null. The
-         *     field must be sent, so an empty body does not move anything.
+         * @description Where the item goes: before this item of the same list, or to the end when null. A
+         *     subtask goes before another subtask of its parent, or after the last one. The field must be
+         *     sent, so an empty body does not move anything.
          */
         ItemMove: {
             /** Before Item Id */
@@ -1710,6 +1716,11 @@ export interface components {
             list_id: string;
             /** Notes */
             notes: string | null;
+            /**
+             * Parent Id
+             * @description The item this one is a subtask of; null for an item of the list itself. Subtasks come right after their parent in the order of the list
+             */
+            parent_id: string | null;
             /** Position */
             position: number;
             status: components["schemas"]["ItemStatus"];

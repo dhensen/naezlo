@@ -40,6 +40,7 @@ from naezlo.services.items import (
     ISO_DATE,
     ITEM_ASSIGNED_TO_OTHER,
     ITEM_NOT_ASSIGNED,
+    OPEN_SUBTASKS,
     ItemAgentSession,
     ItemCounts,
     ItemNotes,
@@ -50,6 +51,7 @@ from naezlo.services.items import (
     delete_item,
     item_assignees,
     list_items,
+    list_subtasks,
     move_item,
     shorten,
     unassign_item,
@@ -162,6 +164,10 @@ class ItemInfo(BaseModel):
     )
     assigned_to_you: bool = Field(description="Whether you are the assignee")
     position: int = Field(description="Place in the list, starting at 1")
+    parent_item_id: uuid.UUID | None = Field(
+        description="The item this one is a subtask of; null when it is not a subtask. "
+        "Subtasks come right after their parent in the list"
+    )
     agent_session: str | None = Field(
         description="Where the agent session that works or worked on the item can be found "
         "and resumed; null when nobody said"
@@ -216,7 +222,23 @@ class AddedComment(CommentInfo):
     item_id: uuid.UUID = Field(description="The item the comment is on")
 
 
+class ItemRef(BaseModel):
+    id: uuid.UUID
+    title: str
+
+
+class SubtaskInfo(ItemRef):
+    status: ItemStatus
+
+
 class ItemDetail(ChangedItem):
+    parent: ItemRef | None = Field(
+        description="The item this one is a subtask of; null when it is not a subtask"
+    )
+    subtasks: list[SubtaskInfo] = Field(
+        description="The subtasks of the item in their order. Each is an item of its own: pass "
+        "its id to get_item, claim_item or complete_item"
+    )
     created_by: ActorInfo = Field(description="Who added the item (created_at says when)")
     completed_by: ActorInfo | None = Field(description="Who completed the item; null when open")
     comments: list[CommentInfo] = Field(
@@ -299,6 +321,7 @@ def _item_info(ctx: AgentContext, item: Item, assignee: Principal | None) -> Ite
         else AssigneeInfo(kind=assignee.kind, id=assignee.id, name=assignee.name),
         assigned_to_you=assignee is not None and (assignee.kind, assignee.id) == (you.kind, you.id),
         position=item.position,
+        parent_item_id=item.parent_id,
         agent_session=item.agent_session,
         due_on=item.due_on,
         created_at=item.created_at,
@@ -370,8 +393,14 @@ async def _item_detail(ctx: AgentContext, item: Item) -> ItemDetail:
             name=actor_name(names, item.completed_by_kind, item.completed_by_id),
         )
     )
+    parent = None if item.parent_id is None else await ctx.session.get_one(Item, item.parent_id)
     return ItemDetail(
         **changed.model_dump(),
+        parent=None if parent is None else ItemRef(id=parent.id, title=parent.title),
+        subtasks=[
+            SubtaskInfo(id=subtask.id, title=subtask.title, status=subtask.status)
+            for subtask in await list_subtasks(ctx.session, item)
+        ],
         created_by=ActorInfo(
             kind=item.created_by_kind,
             name=actor_name(names, item.created_by_kind, item.created_by_id),
@@ -520,9 +549,10 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             bool, Field(description="Only the assignee of an item can complete it")
         ] = False,
     ) -> ListInfo:
-        """Create a todo list at the end of a project. For work with several steps, create a
-        list for it instead of putting the steps in one item's notes. Needs the editor role
-        on the project itself; a role on some of its lists is not enough."""
+        """Create a todo list at the end of a project. For work with many steps, create a list
+        for it instead of putting the steps in one item's notes; for a few steps, add subtasks
+        to the item (add_item with parent_item_id). Needs the editor role on the project
+        itself; a role on some of its lists is not enough."""
         async with agent_context() as ctx:
             project = await _project_with_lists(ctx, project_id)
             role = await effective_project_role(ctx.session, ctx.principal, project)
@@ -559,9 +589,10 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
     ) -> ListWithItems:
         """One todo list with its open items in position order (the order to work through
         them). By default only the open items; set include_done to also get the completed
-        ones, after the open ones and the last completed first. Each item has only the start
-        of its notes and the number of its comments: call get_item before you work on an
-        item, for its full notes and its comments."""
+        ones, after the open ones and the last completed first. A subtask is an item with a
+        parent_item_id, right after its parent. Each item has only the start of its notes and
+        the number of its comments: call get_item before you work on an item, for its full
+        notes and its comments."""
         async with agent_context() as ctx:
             todo_list, project, access = await _accessible_list(ctx, list_id, ListAction.READ)
             counts = await count_items(ctx.session, [todo_list.id])
@@ -582,9 +613,9 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
     @server.tool()
     async def get_item(item_id: ItemId) -> ItemDetail:  # pyright: ignore[reportUnusedFunction]
         """One item with everything about it: its full notes (the description of the task),
-        its assignee, who added and completed it, and its comments (progress, findings,
-        questions and decisions), oldest first. Call this before you start working on an
-        item."""
+        its assignee, who added and completed it, its subtasks, and its comments (progress,
+        findings, questions and decisions), oldest first. Call this before you start working
+        on an item."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.READ)
             return await _item_detail(ctx, item)
@@ -625,11 +656,19 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             ),
         ] = None,
         due_on: DueOnParameter = None,
+        parent_item_id: Annotated[
+            uuid.UUID | None,
+            Field(
+                description="Add it as a subtask of this open item of the same list, after its "
+                "other subtasks. A subtask cannot have subtasks"
+            ),
+        ] = None,
     ) -> ChangedItem:
         """Add an open item to a list, at the top or the end as the list is set (new_items_at
-        in list_lists), optionally with the day it is due (due_on). Needs the editor role on
-        the list (see role in list_lists). Use move_item to put it somewhere else in the
-        list."""
+        in list_lists), optionally with the day it is due (due_on). With parent_item_id it
+        becomes a subtask: a step of that item, which can only be completed when all its
+        subtasks are. Needs the editor role on the list (see role in list_lists). Use move_item
+        to put it somewhere else in the list."""
         async with agent_context() as ctx:
             todo_list, _, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
             due = None if due_on is None else _due_on(due_on)
@@ -641,6 +680,7 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 notes,
                 agent_session=session,
                 due_on=due,
+                parent_id=parent_item_id,
             )
             return await _changed_item(ctx, item)
 
@@ -714,7 +754,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         """Mark an item as done, with an optional comment that says how or why. Needs the
         editor role on the item's list. An item that is already done stays as it is. In a
         list with assignment_required you must be the item's assignee: call claim_item
-        first. When this fails, the comment is not added either."""
+        first. An item with open subtasks cannot be completed: complete those first (get_item
+        lists them). When this fails, the comment is not added either."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             if comment is not None:
@@ -735,6 +776,10 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                         error.code,
                         f"{error.detail} Leave this item to them and pick another one.",
                     ) from error
+                if error.code == OPEN_SUBTASKS:
+                    raise ConflictError(
+                        error.code, f"{error.detail} get_item lists the subtasks."
+                    ) from error
                 raise
             if comment is not None:
                 await add_comment(ctx.session, ctx.principal, item, comment, agent_session=session)
@@ -751,7 +796,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
     @server.tool()
     async def reopen_item(item_id: ItemId) -> ChangedItem:  # pyright: ignore[reportUnusedFunction]
         """Make a done item open again. Needs the editor role on the item's list. An item
-        that is already open stays as it is."""
+        that is already open stays as it is. Reopening a subtask of a done item reopens that
+        item too."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             item = await update_item(ctx.session, ctx.principal, item, status=ItemStatus.OPEN)
@@ -822,13 +868,15 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             uuid.UUID | None,
             Field(
                 description="Put the item just before this item of the same list; "
-                "leave out to move it to the end of the list"
+                "leave out to move it to the end of the list. For a subtask: before another "
+                "subtask of the same item, or after the last one"
             ),
         ] = None,
     ) -> ChangedItem:
         """Move an item to another place in its list: before another item, or to the end.
-        Needs the editor role on the list. The result has the item's new position; the items
-        in between shift one place."""
+        Needs the editor role on the list. Its subtasks move with it; a subtask moves among the
+        subtasks of its parent. The result has the item's new position; the items in between
+        shift."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             item = await move_item(ctx.session, ctx.principal, item, before_item_id)
@@ -836,8 +884,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
 
     @server.tool(name="delete_item")
     async def delete_item_tool(item_id: ItemId) -> DeletedItem:  # pyright: ignore[reportUnusedFunction]
-        """Remove an item from its list for good; this cannot be undone. Needs the editor
-        role on the item's list. Use complete_item for work that is finished."""
+        """Remove an item, with its subtasks, from its list for good; this cannot be undone.
+        Needs the editor role on the item's list. Use complete_item for work that is finished."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             deleted = DeletedItem(id=item.id, list_id=item.list_id, title=item.title)

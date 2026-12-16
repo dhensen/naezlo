@@ -218,6 +218,12 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   `_shift_positions` (`services/items.py`: `create_item`, `move_item`, `delete_item`); never set
   `Item.position` elsewhere. Tests never commit: check a deferred constraint with
   `add_in_savepoint(db_session, obj, check_deferred=True)`.
+- Subtasks: an item with a `parent_id` (one level deep), right after its parent in the positions. Any change of
+  positions keeps that block together (`_block_size`, `list_subtasks` in `services/items.py`), and a done item has no
+  open subtasks (`update_item`; 409 `open_subtasks`). Tests: `tests/test_subtasks.py`. In the frontend the cache is
+  the flat list: take the rows with `parent_id === null` and `subtasksOf(items, item)`, never `items` as the rows;
+  a subtask's row is `ItemRow` without `subtasks`, in the list named "Subtasks of <title>"
+  (`src/pages/Subtasks.test.tsx`, `frontend/e2e/subtasks.spec.ts`).
 - A bulk `update(Model)` that must not bump `updated_at` sets `updated_at=Model.updated_at`, and
   uses `.execution_options(synchronize_session="fetch")` so loaded objects get the new values.
 - Audit log: model `AuditEvent` / enum `AuditAction` (`models/audit_event.py`), `record_event(session,

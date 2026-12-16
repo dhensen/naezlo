@@ -21,6 +21,11 @@ test.each([
   ['list.updated', { name: 'Backlog', changes: {} }, 'changed the list "Backlog"'],
   ['list.deleted', { name: 'Backlog' }, 'deleted the list "Backlog"'],
   ['item.created', { title: 'Buy milk' }, 'added "Buy milk"'],
+  [
+    'item.created',
+    { title: 'Buy milk', parent: { id: 'p1', title: 'Bake a cake' } },
+    'added "Buy milk" as a subtask of "Bake a cake"',
+  ],
   ['item.updated', { title: 'Buy milk', changes: {} }, 'edited "Buy milk"'],
   [
     'item.updated',

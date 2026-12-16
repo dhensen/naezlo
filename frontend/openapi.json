@@ -1046,6 +1046,19 @@
             ],
             "title": "Notes"
           },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Make it a subtask of this item of the same list, after its other subtasks",
+            "title": "Parent Id"
+          },
           "title": {
             "maxLength": 500,
             "minLength": 1,
@@ -1098,7 +1111,7 @@
         "type": "object"
       },
       "ItemMove": {
-        "description": "Where the item goes: before this item of the same list, or to the end when null. The\nfield must be sent, so an empty body does not move anything.",
+        "description": "Where the item goes: before this item of the same list, or to the end when null. A\nsubtask goes before another subtask of its parent, or after the last one. The field must be\nsent, so an empty body does not move anything.",
         "properties": {
           "before_item_id": {
             "anyOf": [
@@ -1211,6 +1224,19 @@
             ],
             "title": "Notes"
           },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item this one is a subtask of; null for an item of the list itself. Subtasks come right after their parent in the order of the list",
+            "title": "Parent Id"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
@@ -1231,6 +1257,7 @@
         "required": [
           "id",
           "list_id",
+          "parent_id",
           "title",
           "notes",
           "status",

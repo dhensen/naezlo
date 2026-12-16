@@ -43,16 +43,22 @@ class Item(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "(assignee_kind IS NULL) = (assignee_id IS NULL)", name="assignee_kind_with_id"
         ),
+        CheckConstraint("parent_id <> id", name="not_its_own_parent"),
     )
 
     list_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("todo_lists.id", ondelete="CASCADE"))
+    # The item this one is a subtask of, None for an item of the list itself. An item of the
+    # same list that is no subtask itself: one level deep (the item service keeps it that way).
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), index=True
+    )
     title: Mapped[str] = mapped_column(String(500))
     notes: Mapped[str | None] = mapped_column(Text)
     status: Mapped[ItemStatus] = mapped_column(
         value_enum(ItemStatus, "item_status"), default=ItemStatus.OPEN
     )
-    # Order of the items within their list, lowest first: 1, 2, 3, ... without gaps (the
-    # item service keeps it that way).
+    # Order of the items within their list, lowest first: 1, 2, 3, ... without gaps, with the
+    # subtasks of an item right after it (the item service keeps it that way).
     position: Mapped[int] = mapped_column(Integer)
     # The actor is a user or an agent, so the id has no foreign key: it is a record of who
     # did it and stays when that user or agent is deleted.

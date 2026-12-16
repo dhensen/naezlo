@@ -23,8 +23,9 @@ async def test_create_list_explains_itself(app: FastAPI, client: AsyncClient) ->
     tool = tools["create_list"]
     assert tool.description is not None
     assert (
-        "For work with several steps, create a list for it instead of putting the steps in "
-        "one item's notes." in " ".join(tool.description.split())
+        "For work with many steps, create a list for it instead of putting the steps in "
+        "one item's notes; for a few steps, add subtasks to the item"
+        in " ".join(tool.description.split())
     )
     schema = tool.input_schema
     assert set(schema["properties"]) == {

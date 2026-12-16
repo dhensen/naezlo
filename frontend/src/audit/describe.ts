@@ -149,7 +149,9 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
     case 'list.deleted':
       return `deleted ${list}`
     case 'item.created':
-      return `added ${item}`
+      return isRecord(details.parent)
+        ? `added ${quoted(details.title, 'an item')} as a subtask of ${quoted(details.parent.title, 'an item')}${listOf(event, context, 'in')}`
+        : `added ${item}`
     case 'item.updated':
       return updatedSentence(event, item)
     case 'item.completed':

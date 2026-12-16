@@ -132,6 +132,7 @@ export function item(
   return {
     id,
     list_id: of.id,
+    parent_id: null,
     title,
     notes: null,
     status: 'open',

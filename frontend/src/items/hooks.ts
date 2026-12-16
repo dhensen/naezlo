@@ -65,6 +65,21 @@ export function doneItemsNewestFirst(items: Item[]): Item[] {
     .sort((one, other) => time(other) - time(one) || one.position - other.position)
 }
 
+/** The subtasks of an item in their order, open and done ones. */
+export function subtasksOf(items: Item[], item: Pick<Item, 'id'>): Item[] {
+  return items.filter((candidate) => candidate.parent_id === item.id)
+}
+
+/**
+ * The open items in the order to work through them one at a time: the subtasks of an item
+ * before the item itself, which can only be completed after them.
+ */
+export function workableItems(items: Item[]): Item[] {
+  const open = items.filter((item) => item.status === 'open')
+  const waiting = new Set(open.map((item) => item.parent_id))
+  return open.filter((item) => !waiting.has(item.id))
+}
+
 const UNSAVED_PREFIX = 'unsaved-'
 
 /** An item that is shown already but that the server has not stored yet: it has no real id. */
@@ -75,9 +90,9 @@ export function isUnsaved(item: Item): boolean {
 /** One change to the items of a list. */
 export type ItemChange =
   /** `at` is where the list puts new items (`new_items_at`), so it shows where it will be. */
-  | { kind: 'add'; listId: string; title: string; unsavedId: string; at: NewItemsAt }
+  | { kind: 'add'; listId: string; title: string; unsavedId: string; at: NewItemsAt; parentId: string | null }
   | { kind: 'update'; item: Item; patch: Schemas['ItemPatch'] }
-  /** Put the item before another item of the list, or at the end (null). */
+  /** Put the item before another item of the list, or at the end (null); a subtask among its parent's. */
   | { kind: 'move'; item: Item; beforeItemId: string | null }
   | { kind: 'delete'; item: Item }
   /** Give the item to someone, or to nobody (null). */
@@ -85,12 +100,29 @@ export type ItemChange =
 
 /** An "add" change: a new item with this title at the end of the list, or at the top. */
 export function addItem(listId: string, title: string, at: NewItemsAt = 'bottom'): ItemChange {
-  return { kind: 'add', listId, title, unsavedId: `${UNSAVED_PREFIX}${crypto.randomUUID()}`, at }
+  return { kind: 'add', listId, title, unsavedId: `${UNSAVED_PREFIX}${crypto.randomUUID()}`, at, parentId: null }
+}
+
+/** An "add" change: a new subtask with this title after the other subtasks of `parent`. */
+export function addSubtask(parent: Item, title: string): ItemChange {
+  return {
+    kind: 'add',
+    listId: parent.list_id,
+    title,
+    unsavedId: `${UNSAVED_PREFIX}${crypto.randomUUID()}`,
+    at: 'bottom',
+    parentId: parent.id,
+  }
 }
 
 /** Positions are 1 to n, as the server keeps them. */
 function renumbered(items: Item[]): Item[] {
   return items.map((item, index) => (item.position === index + 1 ? item : { ...item, position: index + 1 }))
+}
+
+/** The index right after an item and its subtasks (which follow it); the end when it is not there. */
+function indexAfter(items: Item[], id: string): number {
+  return items.findLastIndex((item) => item.id === id || item.parent_id === id) + 1 || items.length
 }
 
 function patched(item: Item, patch: Schemas['ItemPatch'], user: Actor): Item {
@@ -128,6 +160,7 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
       const added: Item = saved ?? {
         id: change.unsavedId,
         list_id: change.listId,
+        parent_id: change.parentId,
         title: change.title.trim(),
         notes: null,
         status: 'open',
@@ -145,25 +178,41 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
       const known = items.some((item) => item.id === change.unsavedId || item.id === added.id)
       if (known) {
         const replaced = items.map((item) => (item.id === change.unsavedId || item.id === added.id ? added : item))
-        // At the top the server's position of an earlier addition is behind the screen's.
-        return top ? renumbered(replaced) : replaced
+        // Not at the end, the server's position of an earlier addition is behind the screen's.
+        return top || change.parentId !== null ? renumbered(replaced) : replaced
+      }
+      if (change.parentId !== null) {
+        const index = indexAfter(items, change.parentId)
+        return renumbered([...items.slice(0, index), added, ...items.slice(index)])
       }
       return top ? renumbered([added, ...items]) : [...items, added]
     }
-    case 'update':
-      return items.map((item) => (item.id === change.item.id ? (saved ?? patched(item, change.patch, user)) : item))
+    case 'update': {
+      const updated = items.map((item) =>
+        item.id === change.item.id ? (saved ?? patched(item, change.patch, user)) : item,
+      )
+      if (change.patch.status !== 'open' || change.item.parent_id === null) {
+        return updated
+      }
+      // Reopening a subtask reopens the item it belongs to.
+      return updated.map((item) =>
+        item.id === change.item.parent_id ? patched(item, { status: 'open' }, user) : item,
+      )
+    }
     case 'move': {
       const moved = items.find((item) => item.id === change.item.id)
       if (moved === undefined) {
         return items
       }
-      const others = items.filter((item) => item.id !== moved.id)
+      const subtasks = subtasksOf(items, moved)
+      const others = items.filter((item) => item.id !== moved.id && item.parent_id !== moved.id)
       const before = change.beforeItemId === null ? -1 : others.findIndex((item) => item.id === change.beforeItemId)
-      const index = before === -1 ? others.length : before
-      return renumbered([...others.slice(0, index), saved ?? moved, ...others.slice(index)])
+      const end = moved.parent_id === null ? others.length : indexAfter(others, moved.parent_id)
+      const index = before === -1 ? end : before
+      return renumbered([...others.slice(0, index), saved ?? moved, ...subtasks, ...others.slice(index)])
     }
     case 'delete':
-      return renumbered(items.filter((item) => item.id !== change.item.id))
+      return renumbered(items.filter((item) => item.id !== change.item.id && item.parent_id !== change.item.id))
     case 'assign':
       return items.map((item) =>
         item.id === change.item.id ? (saved ?? { ...item, assignee: change.assignee }) : item,
@@ -173,11 +222,12 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
 
 /**
  * The `move` change that puts an open item at `index` among the open items (0 is the top), or
- * null when it is there already. Open items move among themselves; the done items in between
+ * null when it is there already. Subtasks do not count: they move along with their item. Open items move among themselves; the done items in between
  * keep their place: going up, the item goes right before the open item it passes last; going
  * down, right after it (before whatever followed that one, or to the end).
  */
-export function moveAmongOpen(items: Item[], item: Item, index: number): ItemChange | null {
+export function moveAmongOpen(all: Item[], item: Item, index: number): ItemChange | null {
+  const items = all.filter((candidate) => candidate.parent_id === null)
   const open = items.filter((candidate) => candidate.status === 'open')
   const from = open.findIndex((candidate) => candidate.id === item.id)
   if (from === -1 || index === from || index < 0 || index >= open.length) {
@@ -192,13 +242,24 @@ export function moveAmongOpen(items: Item[], item: Item, index: number): ItemCha
   return { kind: 'move', item, beforeItemId: rest[passed + 1]?.id ?? null }
 }
 
+/** The `move` change that puts a subtask at `index` among the subtasks of its parent, or null when it is there. */
+export function moveAmongSubtasks(items: Item[], subtask: Item, index: number): ItemChange | null {
+  const siblings = items.filter((candidate) => candidate.parent_id === subtask.parent_id)
+  const from = siblings.findIndex((candidate) => candidate.id === subtask.id)
+  if (from === -1 || index === from || index < 0 || index >= siblings.length) {
+    return null
+  }
+  const others = siblings.filter((candidate) => candidate.id !== subtask.id)
+  return { kind: 'move', item: subtask, beforeItemId: others[index]?.id ?? null }
+}
+
 async function send(change: ItemChange): Promise<Item | undefined> {
   switch (change.kind) {
     case 'add':
       return unwrap(
         api.POST('/api/lists/{list_id}/items', {
           params: { path: { list_id: change.listId } },
-          body: { title: change.title },
+          body: change.parentId === null ? { title: change.title } : { title: change.title, parent_id: change.parentId },
         }),
       )
     case 'update':
