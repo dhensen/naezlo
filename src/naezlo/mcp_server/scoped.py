@@ -4,8 +4,8 @@
 `ScopedEndpoint` takes the constraint from the path, sets it for the request and hands the
 request to the SDK app as one for `/mcp`. `ScopedMCPServer` hides the tools that make no
 sense under the constraint, and in a project fills in their `project_id` itself. The tools
-see the constraint as `AgentContext.scope`; `agent_context` refuses every call when the
-project or list is not there for the agent.
+see the constraint as `AgentContext.scope`; `agent_context` refuses a call when the project or
+list is not there for the agent (except for `send_feedback`, which reads neither).
 """
 
 from typing import Any

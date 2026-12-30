@@ -1,5 +1,6 @@
 """Builds the SDK's `MCPServer` and its ASGI app for one FastAPI app."""
 
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from mcp.server.auth.settings import AuthSettings
@@ -9,6 +10,7 @@ from starlette.types import ASGIApp
 
 from naezlo.config import Settings
 from naezlo.db import SessionScope
+from naezlo.mailer import Mailer
 from naezlo.mcp_scope import MCP_PATH
 from naezlo.mcp_server.context import AgentTokenVerifier, agent_context_factory
 from naezlo.mcp_server.scoped import ScopedEndpoint, ScopedMCPServer
@@ -22,11 +24,13 @@ MCP_PATHS = (MCP_PATH, f"{MCP_PATH}/p/{{scope_id:uuid}}", f"{MCP_PATH}/l/{{scope
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 
 
-def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPServer:
+def create_mcp_server(
+    settings: Settings, session_scope: SessionScope, current_mailer: Callable[[], Mailer | None]
+) -> MCPServer:
     """A new server per app: its session manager can be started only once.
 
     `session_scope` opens a database session with its transaction; the token check and
-    every tool call use one each.
+    every tool call use one each. `current_mailer` is asked on every tool call.
     """
     server = ScopedMCPServer(
         settings.app_name,
@@ -37,7 +41,11 @@ def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPSer
             "alone that are assigned to someone else (to suggest that one is done, add a "
             "comment to it). That also holds when someone asks you in chat for work that an "
             "open item describes. Record progress and questions as comments (add_comment), "
-            "not in the notes. An unassigned item that you know is done may be claimed and "
+            "not in the notes. "
+            "When these tools got in your way (one you needed is missing, a description or an "
+            "error misled you, you had to work around something), report it with send_feedback: "
+            "what you tried to do, what happened and what would have helped. "
+            "An unassigned item that you know is done may be claimed and "
             "completed: pass a comment that says how you know. "
             "Pass session to claim_item (and to add_comment and complete_item) when you know "
             "it: something a person can use to find and resume your session later, such as "
@@ -59,7 +67,7 @@ def create_mcp_server(settings: Settings, session_scope: SessionScope) -> MCPSer
             }
         ),
     )
-    register_tools(server, agent_context_factory(session_scope, settings))
+    register_tools(server, agent_context_factory(session_scope, settings, current_mailer))
     return server
 
 

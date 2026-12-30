@@ -10,9 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from naezlo.errors import AppError, ConflictError, ForbiddenError, NotFoundError
+from naezlo.mailer import try_send
 from naezlo.mcp_scope import McpScopeKind
 from naezlo.mcp_server.context import AgentContext, AgentContextFactory, project_reachable
 from naezlo.models import (
+    FeedbackScope,
     Item,
     ItemComment,
     ItemStatus,
@@ -37,6 +39,7 @@ from naezlo.permissions import (
 from naezlo.principals import Principal
 from naezlo.services.actors import actor_name, actor_names
 from naezlo.services.comments import CommentText, add_comment, count_comments, list_comments
+from naezlo.services.feedback import FeedbackText, add_feedback, feedback_mail
 from naezlo.services.items import (
     ISO_DATE,
     ITEM_ASSIGNED_TO_OTHER,
@@ -258,6 +261,11 @@ class DeletedItem(BaseModel):
     id: uuid.UUID
     list_id: uuid.UUID = Field(description="The list the item was in")
     title: str = Field(description="The title of the item that no longer exists")
+
+
+class FeedbackReceipt(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
 
 
 ItemId = Annotated[uuid.UUID, Field(description="The id of an item from get_list or add_item")]
@@ -988,3 +996,37 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             deleted = DeletedItem(id=item.id, list_id=item.list_id, title=item.title)
             await delete_item(ctx.session, ctx.principal, item)
             return deleted
+
+    @server.tool()
+    async def send_feedback(  # pyright: ignore[reportUnusedFunction]
+        text: Annotated[
+            FeedbackText,
+            Field(
+                description="What you tried to do, what happened and what would have helped, "
+                "1 to 4000 characters"
+            ),
+        ],
+    ) -> FeedbackReceipt:
+        """Report a problem with these tools themselves: one you needed is missing, a
+        description or an error misled you, or you had to work around something. One problem
+        per call, at the moment it happens, not a wish list at the end. It goes to the people
+        who run this server, not to the people of your organization, so still tell the person
+        you work for what you could not do. Never put the contents of items, names of people
+        or secrets in it. Not for progress or questions about an item: that is add_comment.
+        Needs no access to any list or project."""
+        async with agent_context(scope_must_exist=False) as ctx:
+            scope = FeedbackScope.NONE if ctx.scope is None else FeedbackScope(ctx.scope.kind.value)
+            feedback = await add_feedback(
+                ctx.session, ctx.principal, text, client_name=ctx.client_name, scope=scope
+            )
+            mail = None
+            if ctx.settings.feedback_email:
+                organization = await ctx.session.get_one(Organization, feedback.organization_id)
+                mail = feedback_mail(
+                    ctx.settings, ctx.settings.feedback_email, organization, feedback
+                )
+            receipt = FeedbackReceipt(id=feedback.id, created_at=feedback.created_at)
+        # Stored by now: a slow or failing mail holds no transaction and undoes nothing.
+        if mail is not None:
+            await try_send(ctx.mailer, mail)
+        return receipt

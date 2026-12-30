@@ -183,6 +183,14 @@ notes and its comments), to add, change, complete, move and delete items, to ass
 agents (never an item that someone else already has), and to comment on them. Everything it does is in the "Activity" tab of the list and of the project, which
 their admins can open.
 
+Agents can also report problems with the tools themselves (`send_feedback`), such as a tool that is
+missing. That goes to whoever runs the server, not to the organization, and is not in the
+"Activity" tab. Stored are the text, the agent's name and id, its organization, the name of the tool it runs
+in (such as "Claude Code"), whether the connection was limited to a project or a list, and the time.
+Agents are told to leave out item contents, names of people and secrets. An agent can send 20 per
+24 hours. Set `FEEDBACK_EMAIL` in `.env` to get each one by email (this needs Mailgun, see below);
+otherwise they are only in the database table `feedback`. Nothing is sent to anyone else.
+
 # Configuring invitation emails
 
 Without this, inviting someone works but sends nothing: they join the next time they sign in.

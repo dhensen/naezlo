@@ -49,13 +49,16 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: str | None = None
 
-    # Mailgun, for the emails about invitations. Email is on when all three are set.
+    # Mailgun, for the emails the app sends. Email is on when all three are set.
     mailgun_api_key: str | None = None
     # The messages endpoint of the sending domain:
     # https://api.eu.mailgun.net/v3/<domain>/messages (api.mailgun.net for a US domain).
     mailgun_api_url: str | None = None
     # The From line: `Naezlo <no-reply@<domain>>`.
     mail_from: str | None = None
+    # Who gets the feedback that agents send with the MCP tool `send_feedback`: the people who
+    # run this install. Without it (or without email) feedback is only stored.
+    feedback_email: str | None = None
 
     @property
     def email_enabled(self) -> bool:

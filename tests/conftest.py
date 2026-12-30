@@ -24,12 +24,14 @@ def _test_settings() -> Settings:
     # dev_login is on because tests sign in through it (tests/helpers.py); the default is off.
     # frontend_dist=None: a local frontend build must not change what the backend answers.
     # mailgun_api_key=None: a key in the shell's environment must never send mail from a test.
+    # feedback_email=None: a test that wants feedback mailed says so itself.
     base = Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]
         environment="test",
         dev_login=True,
         frontend_dist=None,
         mailgun_api_key=None,
+        feedback_email=None,
     )
     # The app under test must never reach the development database.
     return base.model_copy(update={"database_url": base.test_database_url})
