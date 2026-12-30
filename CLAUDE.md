@@ -530,7 +530,7 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - A list of rows that tests count with `getByRole('listitem')` must not nest another list: details
   inside a row are a `<dl>` (see `EventRow`).
 - Assignees: `Item.assignee_kind` / `assignee_id`, `assign_item(session, principal, item, todo_list,
-  project, kind, id, only_if_free=...)`, `unassign_item` and `item_assignees(session, todo_list,
+  project, kind, id)`, `unassign_item(session, principal, item, todo_list, project)` and `item_assignees(session, todo_list,
   project, items)` (item id -> `Principal`) in `services/items.py`; who can be assigned is
   `assignable_principals(session, todo_list, project)` in `permissions.py`. Routes: `PUT` / `DELETE
   /api/items/{id}/assignee`, `GET /api/lists/{id}/assignees`. An item goes out through
@@ -539,6 +539,9 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
 - `TodoList.assignment_required`: only the assignee completes an item (`_require_assignee` in
   `update_item`; 409 `item_not_assigned` / `item_assigned_to_other`). A new rule about who may
   complete an item goes there, not in a route or a tool. MCP: `claim_item`, `release_item`.
+- Agents assign free items and their own, never an item someone else holds: `_require_may_reassign`
+  (`services/items.py`, by the principal's kind, for assign and unassign), not a check in a tool. MCP: `list_assignees`,
+  `assign_item`, `assignee_id` on `add_item` (`_assignable` finds the principal of an id). Tests: `tests/test_mcp_assign.py`.
 - Assignment in the UI: an `assign` `ItemChange` (`src/items/hooks.ts`, with `useAssignees`,
   `sameAssignee`), `AssigneeControl` / `AssigneeMark` in `components/ItemParts.tsx`, the toggle in `ListFields`
   (`components/ListDialogs.tsx`). Tests: `tests/test_assignment.py`, `frontend/e2e/assignment.spec.ts`.

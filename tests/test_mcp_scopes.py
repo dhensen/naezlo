@@ -46,6 +46,8 @@ EVERY_TOOL = {
     "complete_item",
     "reopen_item",
     "claim_item",
+    "list_assignees",
+    "assign_item",
     "release_item",
     "move_item",
     "delete_item",
