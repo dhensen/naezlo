@@ -6,7 +6,7 @@ import { CLIENT_ID } from '../api/client'
 import type { Schemas } from '../api/client'
 import { ME_KEY } from '../api/queryClient'
 import { listKey } from '../lists/hooks'
-import { projectsKey } from '../orgs/hooks'
+import { organizationListsKey, projectsKey } from '../orgs/hooks'
 import { projectKey } from '../projects/hooks'
 import { followLiveStream } from './stream'
 
@@ -27,6 +27,8 @@ export function isLiveChange(data: unknown): data is LiveChange {
  * shows right now is fetched at once; the rest when it is shown again.
  */
 export function applyLiveChange(client: QueryClient, organizationId: string, change: LiveChange): void {
+  // Its lists can have another name, be new or gone, or be shared in another way.
+  void client.invalidateQueries({ queryKey: organizationListsKey(organizationId) })
   // The project, its lists (with their numbers of open items), its grants and its activity.
   void client.invalidateQueries({ queryKey: projectKey(change.project_id) })
   if (change.list_id !== null) {

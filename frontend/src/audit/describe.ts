@@ -17,6 +17,8 @@ export interface DescribeContext {
   scope: 'project' | 'list'
   /** The names of the project's lists by id; a deleted list is not in it. */
   listNames?: ReadonlyMap<string, string>
+  /** The names by id of all lists the reader can see, also those of other projects. */
+  visibleLists?: ReadonlyMap<string, string>
 }
 
 /** One changed field of an update, ready to show. */
@@ -57,6 +59,38 @@ function listOf(event: AuditEvent, context: DescribeContext, preposition: string
 
 function isActor(event: AuditEvent, principal: Record<string, unknown>): boolean {
   return principal.kind === event.actor.kind && principal.id === event.actor.id
+}
+
+/** `made "X" a subtask of "Y"`, `made "X" an item of its own`, or `moved "X"` for another place. */
+function movedSentence(event: AuditEvent, context: DescribeContext): string {
+  const { title, parent, previous_parent: previous } = event.details
+  const item = quoted(title, 'an item')
+  const where = listOf(event, context, 'in')
+  if (isRecord(parent)) {
+    return `made ${item} a subtask of ${quoted(parent.title, 'an item')}${where}`
+  }
+  return isRecord(previous) ? `made ${item} an item of its own${where}` : `moved ${item}${where}`
+}
+
+/**
+ * `moved "X" to the list "Y"`, or `here from the list "Y"` in the log of the list it went to.
+ * The event has the lists' ids only: a list the reader cannot see (or that is gone) is
+ * "another list".
+ */
+function movedToListSentence(event: AuditEvent, context: DescribeContext): string {
+  const { title, from_list_id: from, to_list_id: to } = event.details
+  const item = quoted(title, 'an item')
+  const named = (id: unknown, fallback: string) => {
+    const name = typeof id === 'string' ? (context.visibleLists?.get(id) ?? context.listNames?.get(id)) : undefined
+    return name === undefined ? fallback : `the list "${name}"`
+  }
+  const arrived = event.list_id === to
+  const other = named(arrived ? from : to, 'another list')
+  if (context.scope === 'list') {
+    return arrived ? `moved ${item} here from ${other}` : `moved ${item} to ${other}`
+  }
+  const own = named(event.list_id, 'a list')
+  return arrived ? `moved ${item} to ${own} from ${other}` : `moved ${item} from ${own} to ${other}`
 }
 
 /** `picked up "X"` for the actor's own assignment, `assigned "X" to Grace` for someone else's. */
@@ -159,7 +193,9 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
     case 'item.reopened':
       return `reopened ${item}`
     case 'item.moved':
-      return `moved ${item}`
+      return movedSentence(event, context)
+    case 'item.moved_to_list':
+      return movedToListSentence(event, context)
     case 'item.deleted':
       return `deleted ${item}`
     case 'item.assigned':

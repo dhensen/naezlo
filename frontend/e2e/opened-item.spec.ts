@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
         // The menu of the row.
         await page.getByRole('button', { name: `More actions for ${TITLE}` }).click()
         const menu = page.getByRole('group', { name: `Actions for ${TITLE}` })
-        await expect(menu.getByRole('button')).toHaveCount(8)
+        await expect(menu.getByRole('button')).toHaveCount(9)
         await expect(menu.getByRole('button', { name: 'Delete' })).toBeInViewport()
         if (phone) {
           await expectThumbSized(menu)

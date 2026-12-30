@@ -12,6 +12,7 @@ editors set its background; where allowed, each person chooses their own
 import uuid
 from dataclasses import replace
 from datetime import datetime
+from itertools import groupby
 
 from fastapi import APIRouter
 from pydantic import BaseModel, field_validator
@@ -22,6 +23,7 @@ from naezlo.api.deps import (
     ListAdminContextDep,
     ListContextDep,
     ListEditorContextDep,
+    OrgContextDep,
     ProjectEditorContextDep,
     ProjectListsContextDep,
 )
@@ -45,11 +47,13 @@ from naezlo.services.lists import (
     ListName,
     create_list,
     delete_list,
+    list_accessible_lists,
     list_deletion,
     update_list,
 )
 from naezlo.services.pending_grants import GranteeKind
 
+org_router = APIRouter(prefix="/orgs/{org_id}/lists", tags=["lists"])
 project_router = APIRouter(prefix="/projects/{project_id}/lists", tags=["lists"])
 router = APIRouter(prefix="/lists/{list_id}", tags=["lists"])
 
@@ -126,6 +130,17 @@ class ListOut(BaseModel):
     created_by: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
+
+
+class ListSummaryOut(BaseModel):
+    """A list among all those of the organization: what is needed to name it, to choose it and
+    to know what the caller may do with it."""
+
+    id: uuid.UUID
+    name: str
+    project_id: uuid.UUID
+    project_name: str
+    actions: list[ListAction]
 
 
 class ListDisplayIn(BaseModel):
@@ -208,6 +223,33 @@ async def _one_out(
         await list_display(session, user.id, todo_list.id),
         views[todo_list.id],
     )
+
+
+@org_router.get("")
+async def list_organization_lists_route(
+    org: OrgContextDep, session: SessionDep
+) -> list[ListSummaryOut]:
+    """Every list of the organization that the caller can see, by project (oldest first) and
+    then in the project's order. Also a list of a project they have no role on."""
+    summaries: list[ListSummaryOut] = []
+    found = await list_accessible_lists(session, org.principal)
+    for _, group in groupby(found, key=lambda pair: pair[1].id):
+        pairs = list(group)
+        project = pairs[0][1]
+        todo_lists = [todo_list for todo_list, _ in pairs]
+        accesses = await list_accesses(session, org.principal, project, todo_lists)
+        summaries += [
+            ListSummaryOut(
+                id=todo_list.id,
+                name=todo_list.name,
+                project_id=project.id,
+                project_name=project.name,
+                actions=accesses[todo_list.id].actions,
+            )
+            for todo_list in todo_lists
+            if todo_list.id in accesses
+        ]
+    return summaries
 
 
 @project_router.get("")

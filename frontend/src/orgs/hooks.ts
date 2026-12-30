@@ -46,6 +46,22 @@ export function useProjects(organizationId: string) {
   })
 }
 
+/** A list among all those of an organization: its name, its project and what the user may do. */
+export type OrganizationList = Schemas['ListSummaryOut']
+
+export function organizationListsKey(organizationId: string) {
+  return ['orgs', organizationId, 'lists'] as const
+}
+
+/** Every list of the organization that the user can see, by project and in the project's order. */
+export function useOrganizationLists(organizationId: string, enabled = true) {
+  return useQuery({
+    queryKey: organizationListsKey(organizationId),
+    queryFn: () => unwrap(api.GET('/api/orgs/{org_id}/lists', { params: { path: { org_id: organizationId } } })),
+    enabled,
+  })
+}
+
 export type Member = Schemas['MemberOut']
 export type Invitation = Schemas['InvitationOut']
 

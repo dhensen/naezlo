@@ -14,7 +14,7 @@ export type ListAction = Schemas['ListAction']
  * Whether the user may do this with the list. The API decides (the role and the list mode
  * together) and says so in `actions`; the UI only shows or hides a control with it.
  */
-export function listAllows(list: TodoList, action: ListAction): boolean {
+export function listAllows(list: Pick<TodoList, 'actions'>, action: ListAction): boolean {
   return list.actions.includes(action)
 }
 

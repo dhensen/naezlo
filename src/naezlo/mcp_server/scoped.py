@@ -30,7 +30,9 @@ from naezlo.mcp_scope import (
 # Tools that have nothing to do under a constraint: they only lead outside it.
 HIDDEN_TOOLS = {
     McpScopeKind.PROJECT: frozenset({"list_projects"}),
-    McpScopeKind.LIST: frozenset({"list_projects", "list_lists", "create_list"}),
+    McpScopeKind.LIST: frozenset(
+        {"list_projects", "list_lists", "create_list", "move_item_to_list"}
+    ),
 }
 # Under a project constraint this argument is the project; the tools no longer show it.
 PROJECT_ARGUMENT = "project_id"

@@ -10,6 +10,11 @@ the assignee can complete an item (409 `item_not_assigned` / `item_assigned_to_o
 
 An item can have subtasks (`parent_id`), one level deep: they are items too, moved and deleted
 with their parent. An item with open subtasks cannot be completed (409 `open_subtasks`).
+`PUT /api/items/{id}/parent` makes an existing item a subtask, or an item of its own again.
+
+`POST /api/items/{id}/move-to-list` moves an item to another list of the organization, with its
+subtasks; that needs the editor role on both lists. A request for an item that someone moved away
+at the same moment is a 409 `item_moved`.
 """
 
 import uuid
@@ -27,10 +32,12 @@ from naezlo.api.deps import (
     ListContext,
     ListContextDep,
     ListItemEditorContextDep,
+    list_context,
 )
 from naezlo.db import SessionDep
+from naezlo.errors import NotFoundError
 from naezlo.models import Item, ItemStatus, Organization, PrincipalKind, Project, TodoList
-from naezlo.permissions import assignable_principals
+from naezlo.permissions import ListAction, assignable_principals
 from naezlo.principals import Principal
 from naezlo.services.actors import Actor, actor_name, actor_names
 from naezlo.services.comments import count_comments
@@ -45,6 +52,8 @@ from naezlo.services.items import (
     item_assignees,
     list_items,
     move_item,
+    move_item_to_list,
+    set_item_parent,
     unassign_item,
     update_item,
 )
@@ -91,6 +100,19 @@ class ItemMove(BaseModel):
     sent, so an empty body does not move anything."""
 
     before_item_id: uuid.UUID | None
+
+
+class ItemParentIn(BaseModel):
+    """The item of the same list this one becomes a subtask of (after its other subtasks), or
+    null for an item of its own. The field must be sent, so an empty body changes nothing."""
+
+    parent_id: uuid.UUID | None
+
+
+class ItemMoveToList(BaseModel):
+    """The list of the same organization the item goes to."""
+
+    list_id: uuid.UUID
 
 
 class ActorOut(BaseModel):
@@ -281,6 +303,35 @@ async def move_item_route(
     body: ItemMove, ctx: ItemEditorContextDep, session: SessionDep
 ) -> ItemOut:
     item = await move_item(session, ctx.principal, ctx.item, body.before_item_id)
+    return await _one_out(session, ctx, item)
+
+
+@router.post("/move-to-list")
+async def move_item_to_list_route(
+    body: ItemMoveToList, ctx: ItemEditorContextDep, session: SessionDep
+) -> ItemOut:
+    """Move the item with its subtasks to another list, where new items go there. It keeps its
+    id, link, comments and status. An assignee who cannot change the items of that list is
+    taken off."""
+    target = await list_context(body.list_id, ctx.user, session)
+    if target.project.organization_id != ctx.project.organization_id:
+        # Also when the user is a member there: an item stays in its organization.
+        raise NotFoundError("List not found")
+    target.access.require(ListAction.CHANGE_ITEMS)
+    item = await move_item_to_list(
+        session, ctx.principal, ctx.item, target.todo_list, target.project
+    )
+    return await _one_out(session, target, item)
+
+
+@router.put("/parent")
+async def set_item_parent_route(
+    body: ItemParentIn, ctx: ItemEditorContextDep, session: SessionDep
+) -> ItemOut:
+    """Make the item a subtask of another item of its list, or an item of its own. 422
+    `invalid_parent` when it cannot go under that item, 409 `parent_is_done` for an open item
+    under a done one."""
+    item = await set_item_parent(session, ctx.principal, ctx.item, body.parent_id)
     return await _one_out(session, ctx, item)
 
 
