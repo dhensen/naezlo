@@ -126,7 +126,14 @@ export function ItemPanel({
             title="Copy a prompt that tells an agent with the MCP server to work on this item"
           />
         </span>
-        <ItemMenu item={item} context={context} moves={moves} opened onDelete={() => setAsking('delete')} />
+        <ItemMenu
+          item={item}
+          context={context}
+          moves={moves}
+          opened
+          hasSubtasks={subtaskItems.length > 0}
+          onDelete={() => setAsking('delete')}
+        />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 pt-3 pb-5 xl:px-5">

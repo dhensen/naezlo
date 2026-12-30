@@ -45,6 +45,16 @@ test.each([
   ['item.completed', { title: 'Buy milk' }, 'completed "Buy milk"'],
   ['item.reopened', { title: 'Buy milk' }, 'reopened "Buy milk"'],
   ['item.moved', { title: 'Buy milk', changes: {} }, 'moved "Buy milk"'],
+  [
+    'item.moved',
+    { title: 'Buy milk', parent: { id: 'p1', title: 'Bake a cake' }, previous_parent: null },
+    'made "Buy milk" a subtask of "Bake a cake"',
+  ],
+  [
+    'item.moved',
+    { title: 'Buy milk', parent: null, previous_parent: { id: 'p1', title: 'Bake a cake' } },
+    'made "Buy milk" an item of its own',
+  ],
   ['item.deleted', { title: 'Buy milk' }, 'deleted "Buy milk"'],
   ['item.assigned', { title: 'Buy milk', assignee: GRACE, previous_assignee: null }, 'assigned "Buy milk" to Grace Hopper'],
   ['item.assigned', { title: 'Buy milk', assignee: ADA_ACTOR, previous_assignee: GRACE }, 'picked up "Buy milk"'],

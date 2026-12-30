@@ -27,6 +27,10 @@ export interface ItemsContext {
   onMove: (item: Item, index: number) => void
   /** Open the item: beside the list on a wide screen, over it on a narrow one. */
   onOpen: (item: Item, field?: ItemField) => void
+  /** Ask which item this one becomes a subtask of. */
+  onChooseParent: (item: Item) => void
+  /** Make it a subtask of another item, or an item of its own (null). */
+  onSetParent: (item: Item, parent: Item | null) => void
   /** The item that is open. */
   openedId: string | null
   /** The item a link led to: its row is scrolled to and lights up once. */

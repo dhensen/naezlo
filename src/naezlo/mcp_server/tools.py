@@ -53,6 +53,7 @@ from naezlo.services.items import (
     list_items,
     list_subtasks,
     move_item,
+    set_item_parent,
     shorten,
     unassign_item,
     update_item,
@@ -668,7 +669,8 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         in list_lists), optionally with the day it is due (due_on). With parent_item_id it
         becomes a subtask: a step of that item, which can only be completed when all its
         subtasks are. Needs the editor role on the list (see role in list_lists). Use move_item
-        to put it somewhere else in the list."""
+        to put it somewhere else in the list, and set_item_parent to make an item that exists
+        already a subtask."""
         async with agent_context() as ctx:
             todo_list, _, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
             due = None if due_on is None else _due_on(due_on)
@@ -875,11 +877,32 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
     ) -> ChangedItem:
         """Move an item to another place in its list: before another item, or to the end.
         Needs the editor role on the list. Its subtasks move with it; a subtask moves among the
-        subtasks of its parent. The result has the item's new position; the items in between
-        shift."""
+        subtasks of its parent (set_item_parent moves it to another item). The result has the
+        item's new position; the items in between shift."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             item = await move_item(ctx.session, ctx.principal, item, before_item_id)
+            return await _changed_item(ctx, item)
+
+    @server.tool(name="set_item_parent")
+    async def set_item_parent_tool(  # pyright: ignore[reportUnusedFunction]
+        item_id: ItemId,
+        parent_item_id: Annotated[
+            uuid.UUID | None,
+            Field(
+                description="The item of the same list to make it a subtask of, after its other "
+                "subtasks; leave out to make it an item of its own"
+            ),
+        ] = None,
+    ) -> ChangedItem:
+        """Make an item a subtask of another item of its list, move a subtask to another item,
+        or (without parent_item_id) make a subtask an item of its own, right after the item it
+        belonged to. Its status, notes, assignee and comments stay. Needs the editor role on
+        the list. One level deep: an item with subtasks cannot become a subtask, and a subtask
+        cannot have subtasks. An open item cannot go under a done one."""
+        async with agent_context() as ctx:
+            item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
+            item = await set_item_parent(ctx.session, ctx.principal, item, parent_item_id)
             return await _changed_item(ctx, item)
 
     @server.tool(name="delete_item")

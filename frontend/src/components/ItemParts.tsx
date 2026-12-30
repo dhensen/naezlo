@@ -150,14 +150,16 @@ interface ItemMenuProps {
   /** In an opened item: what it shows itself ("Copy for agent", the fields) is not in its menu. */
   opened?: boolean
   onAddSubtask?: () => void
+  /** An item with subtasks cannot become a subtask itself. */
+  hasSubtasks: boolean
   /** Asks first (`ConfirmDelete`). */
   onDelete: () => void
 }
 
 /** The "⋯" of an item: everything that can be done with it besides ticking and opening it. */
-export function ItemMenu({ item, context, moves, opened = false, onAddSubtask, onDelete }: ItemMenuProps) {
+export function ItemMenu({ item, context, moves, opened = false, onAddSubtask, hasSubtasks, onDelete }: ItemMenuProps) {
   const url = useItemUrl(item)
-  const { canChange, assignment, onChange, onMove, onOpen } = context
+  const { canChange, assignment, onChange, onMove, onOpen, onChooseParent, onSetParent } = context
   const items: OptionsMenuItem[] = []
   /** The first item of a group gets the line above it. */
   const group = (...entries: (OptionsMenuItem | false)[]) => {
@@ -201,22 +203,30 @@ export function ItemMenu({ item, context, moves, opened = false, onAddSubtask, o
       copy: url,
     },
   )
-  if (moves !== undefined) {
-    group(
-      {
-        label: 'Move to top',
-        icon: <path d="M3 2.5h10M8 14V6M4 9.5 8 5.5l4 4" />,
-        disabled: moves.paused || moves.index === 0,
-        onSelect: () => onMove(item, 0),
-      },
-      {
-        label: 'Move to bottom',
-        icon: <path d="M3 13.5h10M8 2v8M4 6.5l4 4 4-4" />,
-        disabled: moves.paused || moves.index === moves.count - 1,
-        onSelect: () => onMove(item, moves.count - 1),
-      },
-    )
-  }
+  group(
+    moves !== undefined && {
+      label: 'Move to top',
+      icon: <path d="M3 2.5h10M8 14V6M4 9.5 8 5.5l4 4" />,
+      disabled: moves.paused || moves.index === 0,
+      onSelect: () => onMove(item, 0),
+    },
+    moves !== undefined && {
+      label: 'Move to bottom',
+      icon: <path d="M3 13.5h10M8 2v8M4 6.5l4 4 4-4" />,
+      disabled: moves.paused || moves.index === moves.count - 1,
+      onSelect: () => onMove(item, moves.count - 1),
+    },
+    canChange && !hasSubtasks && {
+      label: item.parent_id === null ? 'Make a subtask of…' : 'Move to another item…',
+      icon: <path d="M3 2.5v6a1 1 0 0 0 1 1h8.5M9.5 6.5l3 3-3 3" />,
+      onSelect: () => onChooseParent(item),
+    },
+    canChange && item.parent_id !== null && {
+      label: 'Make it an item of its own',
+      icon: <path d="M13 13.5v-6a1 1 0 0 0-1-1H3.5M6.5 3.5l-3 3 3 3" />,
+      onSelect: () => onSetParent(item, null),
+    },
+  )
   if (canChange) {
     group({
       label: 'Delete',

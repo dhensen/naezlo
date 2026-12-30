@@ -48,6 +48,7 @@ EVERY_TOOL = {
     "claim_item",
     "release_item",
     "move_item",
+    "set_item_parent",
     "delete_item",
 }
 

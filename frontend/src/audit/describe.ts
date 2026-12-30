@@ -59,6 +59,17 @@ function isActor(event: AuditEvent, principal: Record<string, unknown>): boolean
   return principal.kind === event.actor.kind && principal.id === event.actor.id
 }
 
+/** `made "X" a subtask of "Y"`, `made "X" an item of its own`, or `moved "X"` for another place. */
+function movedSentence(event: AuditEvent, context: DescribeContext): string {
+  const { title, parent, previous_parent: previous } = event.details
+  const item = quoted(title, 'an item')
+  const where = listOf(event, context, 'in')
+  if (isRecord(parent)) {
+    return `made ${item} a subtask of ${quoted(parent.title, 'an item')}${where}`
+  }
+  return isRecord(previous) ? `made ${item} an item of its own${where}` : `moved ${item}${where}`
+}
+
 /** `picked up "X"` for the actor's own assignment, `assigned "X" to Grace` for someone else's. */
 function assignmentSentence(event: AuditEvent, item: string): string {
   const key = event.action === 'item.assigned' ? 'assignee' : 'previous_assignee'
@@ -159,7 +170,7 @@ export function describeEvent(event: AuditEvent, context: DescribeContext): stri
     case 'item.reopened':
       return `reopened ${item}`
     case 'item.moved':
-      return `moved ${item}`
+      return movedSentence(event, context)
     case 'item.deleted':
       return `deleted ${item}`
     case 'item.assigned':

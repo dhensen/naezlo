@@ -342,6 +342,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/items/{item_id}/parent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Item Parent Route
+         * @description Make the item a subtask of another item of its list, or an item of its own. 422
+         *     `invalid_parent` when it cannot go under that item, 409 `parent_is_done` for an open item
+         *     under a done one.
+         */
+        put: operations["set_item_parent_route_api_items__item_id__parent_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lists/{list_id}": {
         parameters: {
             query?: never;
@@ -1753,6 +1775,15 @@ export interface components {
             updated_at: string;
         };
         /**
+         * ItemParentIn
+         * @description The item of the same list this one becomes a subtask of (after its other subtasks), or
+         *     null for an item of its own. The field must be sent, so an empty body changes nothing.
+         */
+        ItemParentIn: {
+            /** Parent Id */
+            parent_id: string | null;
+        };
+        /**
          * ItemPatch
          * @description Only the fields that are sent change. `notes: null` removes the notes,
          *     `agent_session: null` (or an empty string) the agent session and `due_on: null` the due
@@ -2854,6 +2885,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ItemMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_item_parent_route_api_items__item_id__parent_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemParentIn"];
             };
         };
         responses: {

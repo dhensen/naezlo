@@ -94,6 +94,8 @@ export type ItemChange =
   | { kind: 'update'; item: Item; patch: Schemas['ItemPatch'] }
   /** Put the item before another item of the list, or at the end (null); a subtask among its parent's. */
   | { kind: 'move'; item: Item; beforeItemId: string | null }
+  /** Make the item the last subtask of `parent`, or an item of its own (null). */
+  | { kind: 'parent'; item: Item; parent: Item | null }
   | { kind: 'delete'; item: Item }
   /** Give the item to someone, or to nobody (null). */
   | { kind: 'assign'; item: Item; assignee: Assignee | null }
@@ -211,6 +213,19 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
       const index = before === -1 ? end : before
       return renumbered([...others.slice(0, index), saved ?? moved, ...subtasks, ...others.slice(index)])
     }
+    case 'parent': {
+      const moved = items.find((item) => item.id === change.item.id)
+      if (moved === undefined) {
+        return items
+      }
+      const others = items.filter((item) => item.id !== moved.id)
+      const parentId = change.parent?.id ?? null
+      // After the last subtask of its new item, or of the one it belonged to.
+      const beside = parentId ?? change.item.parent_id
+      const index = beside === null ? others.length : indexAfter(others, beside)
+      const next = saved ?? { ...moved, parent_id: parentId }
+      return renumbered([...others.slice(0, index), next, ...others.slice(index)])
+    }
     case 'delete':
       return renumbered(items.filter((item) => item.id !== change.item.id && item.parent_id !== change.item.id))
     case 'assign':
@@ -253,6 +268,21 @@ export function moveAmongSubtasks(items: Item[], subtask: Item, index: number): 
   return { kind: 'move', item: subtask, beforeItemId: others[index]?.id ?? null }
 }
 
+/**
+ * The items this one can become a subtask of: those that are no subtask themselves, other than
+ * the one it belongs to already. An open item cannot go under a done one.
+ */
+export function possibleParents(items: Item[], item: Item): Item[] {
+  return items.filter(
+    (candidate) =>
+      candidate.parent_id === null &&
+      candidate.id !== item.id &&
+      candidate.id !== item.parent_id &&
+      !isUnsaved(candidate) &&
+      (candidate.status === 'open' || item.status === 'done'),
+  )
+}
+
 async function send(change: ItemChange): Promise<Item | undefined> {
   switch (change.kind) {
     case 'add':
@@ -271,6 +301,13 @@ async function send(change: ItemChange): Promise<Item | undefined> {
         api.POST('/api/items/{item_id}/move', {
           params: { path: { item_id: change.item.id } },
           body: { before_item_id: change.beforeItemId },
+        }),
+      )
+    case 'parent':
+      return unwrap(
+        api.PUT('/api/items/{item_id}/parent', {
+          params: { path: { item_id: change.item.id } },
+          body: { parent_id: change.parent?.id ?? null },
         }),
       )
     case 'delete':

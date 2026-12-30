@@ -15,6 +15,7 @@ import { ItemPanel } from '../components/ItemPanel'
 import { ItemRow, SortableItemRow } from '../components/ItemRow'
 import { ModeBadge } from '../components/ModeBadge'
 import { MyListBackgroundDialog } from '../components/MyBackgroundDialog'
+import { ParentDialog } from '../components/ParentDialog'
 import { ShareListDialog } from '../components/ShareDialogs'
 import { useDroppedOrder } from '../components/sortable'
 import { SortableItems } from '../components/SortableItems'
@@ -474,6 +475,9 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
   const allItemsId = useId()
   const addInput = useRef<HTMLInputElement>(null)
   const rows = useRef<HTMLDivElement>(null)
+  /** The item to pick a parent for ("Make a subtask of…", "Move to another item…"). */
+  const [choosingParentId, setChoosingParentId] = useState<string | null>(null)
+  const childToBe = items.find((item) => item.id === choosingParentId)
   const [drafts] = useState(() => new Map<string, string>())
   const doneListId = useId()
 
@@ -578,6 +582,12 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
     }
   }
 
+  /** An item under another one, or on its own. */
+  function setParent(item: Item, newParent: Item | null) {
+    moved.current = item.id
+    apply({ kind: 'parent', item, parent: newParent })
+  }
+
   /** The place of an item among its `siblings`, for "Move to top" and "Move to bottom". */
   function movesOf(item: Item, siblings: Item[]): Moves {
     return {
@@ -603,6 +613,8 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
     onChange: apply,
     onMove: move,
     onOpen: opened.open,
+    onChooseParent: (item) => setChoosingParentId(item.id),
+    onSetParent: setParent,
     openedId,
     linkedId,
   }
@@ -795,6 +807,17 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
           focus={opened.focus}
           drafts={drafts}
           onClose={opened.close}
+        />
+      )}
+      {childToBe !== undefined && (
+        <ParentDialog
+          item={childToBe}
+          items={items}
+          onChoose={(newParent) => {
+            setChoosingParentId(null)
+            setParent(childToBe, newParent)
+          }}
+          onClose={() => setChoosingParentId(null)}
         />
       )}
     </section>

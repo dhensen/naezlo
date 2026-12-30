@@ -224,6 +224,11 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   the flat list: take the rows with `parent_id === null` and `subtasksOf(items, item)`, never `items` as the rows;
   a subtask's row is `ItemRow` without `subtasks`, in the list named "Subtasks of <title>"
   (`src/pages/Subtasks.test.tsx`, `frontend/e2e/subtasks.spec.ts`).
+- Another parent for an item: `set_item_parent` (`services/items.py`), `PUT /api/items/{id}/parent`, MCP `set_item_parent`;
+  in the frontend the `parent` `ItemChange` and `possibleParents` (`src/items/hooks.ts`), `components/ParentDialog.tsx`.
+  A dialog to pick one thing out of many is a `ChoiceDialog` (`components/ChoiceDialog.tsx`: a `combobox` with its
+  `option`s below it, then a button to confirm). Tests: `tests/test_item_parent.py`, `src/pages/Subtasks.test.tsx`,
+  `frontend/e2e/item-parent.spec.ts` (with `SCREENSHOT_DIR` also pictures, light and dark).
 - A bulk `update(Model)` that must not bump `updated_at` sets `updated_at=Model.updated_at`, and
   uses `.execution_options(synchronize_session="fetch")` so loaded objects get the new values.
 - Audit log: model `AuditEvent` / enum `AuditAction` (`models/audit_event.py`), `record_event(session,

@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 
 import type { Schemas } from '../api/client'
-import { addSubtask, applyItemChange, moveAmongOpen, moveAmongSubtasks, workableItems } from '../items/hooks'
+import { addSubtask, applyItemChange, moveAmongOpen, moveAmongSubtasks, possibleParents, workableItems } from '../items/hooks'
 import type { ItemChange } from '../items/hooks'
-import { ACME, ADA, ADA_IN_ORGS, BETA, item, json, mockApi, project, todoList } from '../test/api'
+import { ACME, ADA, ADA_IN_ORGS, apiError, BETA, item, json, mockApi, project, todoList } from '../test/api'
 import { chooseAction, openItem, openMenu } from '../test/items'
 import { renderApp } from '../test/render'
 
@@ -65,6 +65,29 @@ describe('changes of the items in the cache', () => {
     expect(after(ALL, moveAmongSubtasks(ALL, CAKE, 1))).toEqual(['Party', 'Music', 'Cake', 'Taxes'])
     expect(after(ALL, moveAmongSubtasks(ALL, MUSIC, 0))).toEqual(['Party', 'Music', 'Cake', 'Taxes'])
     expect(moveAmongSubtasks(ALL, MUSIC, 1)).toBeNull()
+  })
+
+  test('an item goes under another one, and back', () => {
+    const under = (one: Item, parent: Item | null): ItemChange => ({ kind: 'parent', item: one, parent })
+    expect(after(ALL, under(TAXES, PARTY))).toEqual(['Party', 'Cake', 'Music', 'Taxes'])
+    expect(after(ALL, under(CAKE, TAXES))).toEqual(['Party', 'Music', 'Taxes', 'Cake'])
+    expect(after(ALL, under(CAKE, null))).toEqual(['Party', 'Music', 'Cake', 'Taxes'])
+
+    // Applied twice, or confirmed by the server: the same list.
+    const once = applyItemChange(ALL, under(CAKE, null), USER)
+    expect(once.map((each) => each.parent_id)).toEqual([null, 'p', null, null])
+    expect(applyItemChange(once, under(CAKE, null), USER)).toEqual(once)
+    const saved = { ...CAKE, parent_id: null, position: 3 }
+    expect(applyItemChange(once, under(CAKE, null), USER, saved)).toEqual(once)
+  })
+
+  test('an item can go under the open items that are no subtask, a done one also under done ones', () => {
+    const shed = { ...item(INBOX, 's', 'Shed', { position: 5 }), ...DONE }
+    const all = [...ALL, shed]
+    const titles = (one: Item) => possibleParents(all, one).map((each) => each.title)
+    expect(titles(TAXES)).toEqual(['Party'])
+    expect(titles(CAKE)).toEqual(['Taxes'])
+    expect(titles({ ...CAKE, ...DONE })).toEqual(['Taxes', 'Shed'])
   })
 
   test('reopening a subtask reopens its item', () => {
@@ -164,6 +187,94 @@ test('where only the assignee completes an item, the subtasks of others are not 
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Mark Party as done' }))
   expect(screen.getByText('2 subtasks are still open. Complete them first.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Complete all' })).not.toBeInTheDocument()
+})
+
+test('an item is made a subtask of an item that is searched for', async () => {
+  const bodies: unknown[] = []
+  mockApi({
+    ...routes([...ALL, item(INBOX, 'g', 'Garden', { position: 5 })]),
+    'PUT /api/items/t/parent': async (request: Request) => {
+      bodies.push(await request.json())
+      return json({ ...TAXES, parent_id: 'p' })
+    },
+  })
+  renderApp(PAGE)
+
+  // An item with subtasks cannot become one.
+  expect(within(await openMenu('Party')).queryByRole('button', { name: 'Make a subtask of…' })).not.toBeInTheDocument()
+  await chooseAction('Taxes', 'Make a subtask of…')
+  const dialog = screen.getByRole('dialog', { name: 'Make Taxes a subtask' })
+  const field = within(dialog).getByRole('combobox', { name: 'Item' })
+  expect(field).toHaveFocus()
+  expect(within(dialog).getAllByRole('option').map((each) => each.textContent)).toEqual(['Party', 'Garden'])
+  expect(within(dialog).getByRole('button', { name: 'Make a subtask' })).toBeDisabled()
+
+  await userEvent.type(field, 'nothing')
+  expect(within(dialog).getByText('Nothing matches “nothing”.')).toBeInTheDocument()
+  await userEvent.clear(field)
+  // Enter picks the match, and once more confirms it.
+  await userEvent.type(field, 'par{Enter}')
+  expect(within(dialog).getByRole('option', { name: 'Party' })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.keyboard('{Enter}')
+
+  expect(dialog).not.toBeInTheDocument()
+  await waitFor(() => expect(bodies).toEqual([{ parent_id: 'p' }]))
+  const subtasks = screen.getByRole('list', { name: 'Subtasks of Party' })
+  expect(within(subtasks).getByRole('button', { name: 'Details of Taxes' })).toBeInTheDocument()
+})
+
+test('a subtask goes to another item, or becomes an item of its own', async () => {
+  const bodies: unknown[] = []
+  mockApi({
+    ...routes(ALL),
+    'PUT /api/items/c/parent': async (request: Request) => {
+      const body = (await request.json()) as { parent_id: string | null }
+      bodies.push(body)
+      return json({ ...CAKE, ...body })
+    },
+  })
+  renderApp(PAGE)
+
+  await chooseAction('Cake', 'Move to another item…')
+  const dialog = screen.getByRole('dialog', { name: 'Move Cake to another item' })
+  await userEvent.click(within(dialog).getByRole('option', { name: 'Taxes' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
+  const subtasks = await screen.findByRole('list', { name: 'Subtasks of Taxes' })
+  expect(within(subtasks).getByRole('button', { name: 'Details of Cake' })).toBeInTheDocument()
+
+  await chooseAction('Cake', 'Make it an item of its own')
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Subtasks of Taxes' })).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'More actions for Cake' })).toHaveFocus()
+  await waitFor(() => expect(bodies).toEqual([{ parent_id: 't' }, { parent_id: null }]))
+})
+
+test('a refused parent puts the item back and says why', async () => {
+  mockApi({
+    ...routes(ALL),
+    'PUT /api/items/c/parent': apiError(409, 'parent_is_done', 'The item is done.'),
+  })
+  renderApp(PAGE)
+
+  await chooseAction('Cake', 'Make it an item of its own')
+  expect(await screen.findByRole('alert')).toHaveTextContent('The item is done.')
+  expect(within(screen.getByRole('list', { name: 'Subtasks of Party' })).getByText('Cake')).toBeInTheDocument()
+})
+
+test('without an item to go under, the dialog says so; readers are not asked', async () => {
+  mockApi(routes([TAXES]))
+  const { unmount } = renderApp(PAGE)
+
+  await chooseAction('Taxes', 'Make a subtask of…')
+  expect(screen.getByText('There is no other item in this list that it can go under.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'More actions for Taxes' })).toHaveFocus()
+  unmount()
+
+  mockApi(routes([PARTY, CAKE, TAXES], { ...INBOX, role: 'viewer', actions: ['read'] }))
+  renderApp(PAGE)
+  const menu = await openMenu('Cake')
+  expect(within(menu).getAllByRole('button').map((each) => each.textContent)).toEqual(['Copy for agent', 'Copy link'])
 })
 
 test('deleting an item says that its subtasks go too', async () => {

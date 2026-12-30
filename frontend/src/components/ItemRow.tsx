@@ -192,6 +192,7 @@ export function ItemRow({ item, context, moves, sortable, subtasks }: ItemRowPro
                   }
                 : undefined
             }
+            hasSubtasks={subtaskItems.length > 0}
             onDelete={() => setAsking('delete')}
           />
         )}

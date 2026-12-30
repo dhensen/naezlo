@@ -704,7 +704,7 @@ An item can be split into steps that are ticked off one by one, by people and ag
 - **Deleting an item deletes its subtasks**; the audit log gets an `item.deleted` for each of them. `item.created` of a subtask has `parent: {id, title}`, which the activity log words as "added "X" as a subtask of "Y"".
 - **MCP**: `add_item(parent_item_id?)`; every item has `parent_item_id`, and `get_item` gives `parent` (id and title) and `subtasks` (id, title and status).
 - **UI**: subtasks are rows in their item's row, below a "1/3" that hides and shows them. Done ones stay in their place while the item is open. "Add a subtask" is one of the row's quiet actions and opens a field that stays open for the next one. Ticking an item with open subtasks asks "2 subtasks are still open": "Complete all" sends the subtasks and then the item as ordinary changes; it is not offered when assignment is required and a subtask is not the user's. A subtask without an assignee has the assignee select in its details, so a short step is one line. The focus display shows the subtasks before their item, with "Part of …".
-- **Not done**: making a subtask of an existing item (or the other way round), moving a subtask to another item, and real subtasks from the Todoist import (they are still items with a line in their notes).
+- **Not done**: real subtasks from the Todoist import (they are still items with a line in their notes).
 
 ## Deleting a list (2026-12-16)
 
@@ -721,9 +721,20 @@ Deleting a list takes everything in it away from everyone, for good, so the dial
 The row had grown to ten controls and, on a phone, 132px for an item with nothing but a title. The rule now: **the row is for scanning and ticking off, the opened item is for working on it**, and everything has one place. This replaces what the sections above say about where things are in the row and its details.
 
 - **The row** (`components/ItemRow.tsx`): handle, tick box, title and "⋯". Below the title a quiet line with only what is filled in: the assignee, "1/3" for the subtasks, the due date, the number of comments, a mark for notes. Nothing for an empty field, so an item with a title alone is one line of 45px. Pressing the title or the quiet line opens the item. "Added by an agent" and "Unassigned" left the row.
-- **"⋯"** (`ItemMenu` on `OptionsMenu`) holds everything else, the same at every width: pick up, assign to, due date, add a subtask; copy for agent, copy link; move to top or bottom; delete (which still asks in the row). It comes up from the bottom of a phone. Only where assignment is required "Pick up" stays on the row: nobody can tick a free item off there, so it is the first step.
+- **"⋯"** (`ItemMenu` on `OptionsMenu`) holds everything else, the same at every width: pick up, assign to, due date, add a subtask; copy for agent, copy link; move to top or bottom, or under another item (see "Another parent for an item"); delete (which still asks in the row). It comes up from the bottom of a phone. Only where assignment is required "Pick up" stays on the row: nobody can tick a free item off there, so it is the first step.
 - **The opened item** (`components/ItemPanel.tsx`) stands beside the list from 1280px, and covers the whole page below that. One element for both, placed by CSS. It is in the address (`?item=<id>`), so a link opens the same thing and the browser's "back" closes it; another item that is opened replaces it, so "back" always leads to the list (`items/useOpenedItem.ts`). Closing gives the focus back to the row.
 - **No "Save"**: the title, the notes and the due date are fields that save when they are left, also by closing the item or going back (`useFlushOnUnmount`); Escape keeps the old text. A comment that was not sent stays until the page is left.
 - **Who and when** is one closed line at the end, "Added by Ada, 16 Dec 2026", which opens to who completed the item and the agent session.
 - **Subtasks** start folded on a phone and unfolded on a wider screen. The opened item always shows them.
 - **Later things have a place**: a card of a board is this row without the handle, with the column as a line under the due date; a time, reminders and repeating go behind the due date; a list across projects is this row with the list's name in the quiet line.
+
+## Another parent for an item (2026-12-30)
+
+An existing item can become a subtask, a subtask can go to another item, and it can become an item of its own again. Before, a subtask could only be made by adding a new one.
+
+- **One operation**: `PUT /api/items/{item_id}/parent {"parent_id": <uuid> | null}` (editor; the field must be sent) and the MCP tool `set_item_parent(item_id, parent_item_id?)`, both on `set_item_parent` in `services/items.py`, under the list lock. It is not part of `move_item`: that one keeps an item on its level, so a wrong `before_item_id` cannot change what an item belongs to.
+- **Where it lands**: under a parent it is the last subtask, as a new one is; on its own it stands right after the block of its former parent, so it does not disappear to the end of a long list. The parent it already has changes nothing and records nothing.
+- **The rules of subtasks stay**: 422 `invalid_parent` when the parent is not an item of the same list (one answer, also when it exists elsewhere), is a subtask or the item itself, or when the item has subtasks of its own: they are not flattened or taken along. 409 `parent_is_done` for an open item under a done one; a done item can go under an open or a done one.
+- **Audit**: `item.moved` with `parent` and `previous_parent` (id and title, or null) instead of the `changes` of a move to another place. The log says "made "X" a subtask of "Y"" and "made "X" an item of its own".
+- **UI**: "Make a subtask of…", or "Move to another item…" and "Make it an item of its own" for a subtask, in the "⋯" menu of the row and the opened item. An item with subtasks does not get the first one. The dialog (`ParentDialog`, on the general `ChoiceDialog`) only offers items it can go under. Choosing and confirming are two steps, so a slip of the finger moves nothing.
+- **Not done**: dragging an item onto another one.
