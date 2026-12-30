@@ -1,13 +1,10 @@
-"""The emails about an invitation: what they say, and sending one without failing the request."""
+"""The emails about an invitation: what they say (`naezlo.mailer.try_send` sends them)."""
 
 import html
-import logging
 
 from naezlo.config import Settings
-from naezlo.mailer import Mail, Mailer, MailError
+from naezlo.mailer import Mail, one_line
 from naezlo.models import InvitationRole, MembershipRole, Organization, User
-
-logger = logging.getLogger(__name__)
 
 ROLE_PHRASES = {"member": "a member", "admin": "an admin", "owner": "an owner"}
 
@@ -16,11 +13,6 @@ BUTTON_STYLE = (
     "display:inline-block;background:#1f1bb5;color:#ffffff;text-decoration:none;"
     "font-weight:600;padding:10px 18px;border-radius:8px"
 )
-
-
-def _one_line(value: str) -> str:
-    """A name as part of a subject: no line breaks, whatever someone called themselves."""
-    return " ".join(value.split())
 
 
 def _html_page(paragraphs: list[str], button: tuple[str, str], footer: str) -> str:
@@ -39,7 +31,7 @@ def _html_page(paragraphs: list[str], button: tuple[str, str], footer: str) -> s
 
 
 def _shared_paragraph(shared: str | None) -> list[str]:
-    return [] if shared is None else [f"They shared {_one_line(shared)} with you."]
+    return [] if shared is None else [f"They shared {one_line(shared)} with you."]
 
 
 def _sign_in_url(settings: Settings) -> str:
@@ -59,8 +51,8 @@ def invitation_mail(
     `shared` names what was shared with them along with the invitation (`the project "X"`).
     """
     app_name = settings.app_name
-    inviter = _one_line(invited_by.name)
-    org_name = _one_line(organization.name)
+    inviter = one_line(invited_by.name)
+    org_name = one_line(organization.name)
     url = _sign_in_url(settings)
     paragraphs = [
         f"{inviter} ({invited_by.email}) invited you to join {org_name} on {app_name} "
@@ -92,8 +84,8 @@ def added_mail(
     `shared` names what was shared with them along with it (`the project "X"`).
     """
     app_name = settings.app_name
-    inviter = _one_line(invited_by.name)
-    org_name = _one_line(organization.name)
+    inviter = one_line(invited_by.name)
+    org_name = one_line(organization.name)
     url = f"{settings.public_base_url.rstrip('/')}/o/{organization.slug}"
     paragraphs = [
         f"{inviter} ({invited_by.email}) added you to {org_name} on {app_name} "
@@ -108,16 +100,3 @@ def added_mail(
         text="\n\n".join([*paragraphs, f"Open {org_name}: {url}", footer]) + "\n",
         html=_html_page(paragraphs, (f"Open {org_name}", url), footer),
     )
-
-
-async def try_send(mailer: Mailer | None, mail: Mail) -> bool:
-    """Send the mail and say whether it went out. Never raises: what the mail is about
-    (an invitation, a membership) stands with or without it."""
-    if mailer is None:
-        return False
-    try:
-        await mailer.send(mail)
-    except MailError:
-        logger.warning("A mail about an invitation was not sent")
-        return False
-    return True

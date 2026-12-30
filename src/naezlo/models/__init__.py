@@ -12,6 +12,7 @@ from naezlo.models.background import (
     ListBackgroundChoice,
     ProjectBackgroundChoice,
 )
+from naezlo.models.feedback import Feedback, FeedbackScope
 from naezlo.models.invitation import Invitation, InvitationRole
 from naezlo.models.item import Item, ItemStatus
 from naezlo.models.item_comment import ItemComment
@@ -38,6 +39,8 @@ __all__ = [
     "AuditEvent",
     "BackgroundImage",
     "BackgroundPreset",
+    "Feedback",
+    "FeedbackScope",
     "Invitation",
     "InvitationRole",
     "Item",

@@ -16,9 +16,9 @@ from naezlo.api.members import MemberOut
 from naezlo.config import Settings, SettingsDep
 from naezlo.db import SessionDep
 from naezlo.errors import AppError
-from naezlo.mailer import Mailer, MailerDep
+from naezlo.mailer import Mailer, MailerDep, try_send
 from naezlo.models import Invitation, InvitationRole, Membership, Organization, User
-from naezlo.services.invitation_mails import added_mail, invitation_mail, try_send
+from naezlo.services.invitation_mails import added_mail, invitation_mail
 from naezlo.services.invitations import (
     get_invitation,
     invite,

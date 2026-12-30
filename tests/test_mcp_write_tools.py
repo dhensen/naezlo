@@ -83,7 +83,7 @@ async def test_every_write_tool_explains_itself(app: FastAPI, client: AsyncClien
     }
     assert parameters == {
         "add_item": (
-            {"list_id", "title", "notes", "session", "due_on", "parent_item_id"},
+            {"list_id", "title", "notes", "session", "due_on", "parent_item_id", "assignee_id"},
             ["list_id", "title"],
         ),
         "update_item": ({"item_id", "title", "notes", "session", "due_on"}, ["item_id"]),

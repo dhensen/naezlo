@@ -380,18 +380,39 @@ async def revoke_token(session: AsyncSession, content_type: str | None, body: by
         await session.flush()
 
 
+@dataclass(frozen=True)
+class TokenBearer:
+    """Who a bearer token stands for: the agent, and the client (tool) it was issued to."""
+
+    principal: Principal
+    client_name: str | None
+
+
 async def resolve_access_token(session: AsyncSession, token: str) -> Principal | None:
-    """The agent a bearer token acts as, or None when the token gives no access: unknown,
-    expired or revoked, the agent was deleted, or the user who approved the client may no
-    longer authorize that agent (left the organization, or is no longer owner or admin)."""
-    access_token = await session.scalar(
-        select(OAuthAccessToken).where(
-            OAuthAccessToken.token_hash == hash_token(token),
-            OAuthAccessToken.revoked_at.is_(None),
-            OAuthAccessToken.expires_at > datetime.now(UTC),
+    """The agent a bearer token acts as, or None when the token gives no access (see
+    `resolve_token_bearer`)."""
+    bearer = await resolve_token_bearer(session, token)
+    return None if bearer is None else bearer.principal
+
+
+async def resolve_token_bearer(session: AsyncSession, token: str) -> TokenBearer | None:
+    """The agent a bearer token acts as and the name of its client, or None when the
+    token gives no access: unknown, expired or revoked, the agent was deleted, or the user who
+    approved the client may no longer authorize that agent (left the organization, or is no
+    longer owner or admin)."""
+    row = (
+        await session.execute(
+            select(OAuthAccessToken, OAuthClient.client_name)
+            .join(OAuthClient, OAuthClient.client_id == OAuthAccessToken.client_id)
+            .where(
+                OAuthAccessToken.token_hash == hash_token(token),
+                OAuthAccessToken.revoked_at.is_(None),
+                OAuthAccessToken.expires_at > datetime.now(UTC),
+            )
         )
-    )
-    if access_token is None:
+    ).one_or_none()
+    if row is None:
         return None
+    access_token, client_name = row
     agent = await _authorized_agent(session, access_token.user_id, access_token.agent_id)
-    return None if agent is None else Principal.for_agent(agent)
+    return None if agent is None else TokenBearer(Principal.for_agent(agent), client_name)

@@ -319,5 +319,5 @@ async def assign_item_route(
 @router.delete("/assignee")
 async def unassign_item_route(ctx: ItemEditorContextDep, session: SessionDep) -> ItemOut:
     """Take the assignee off the item."""
-    item = await unassign_item(session, ctx.principal, ctx.item)
+    item = await unassign_item(session, ctx.principal, ctx.item, ctx.todo_list, ctx.project)
     return await _one_out(session, ctx, item)

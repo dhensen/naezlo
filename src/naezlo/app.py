@@ -16,7 +16,7 @@ from naezlo.errors import install_error_handlers
 from naezlo.frontend import install_frontend
 from naezlo.google import GoogleClient
 from naezlo.live import Hub, ending_on_signal, listening
-from naezlo.mailer import create_mailer
+from naezlo.mailer import Mailer, create_mailer
 from naezlo.mcp_server import create_mcp_server, mcp_asgi_app
 from naezlo.mcp_server.server import MCP_PATHS
 
@@ -39,7 +39,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Looked up on every call, so a test can put its own on `app.state`.
         return app.state.session_scope()
 
-    mcp_server = create_mcp_server(settings, session_scope)
+    def current_mailer() -> Mailer | None:
+        # Set below, after the MCP server is built; a test can replace it too.
+        return app.state.mailer
+
+    mcp_server = create_mcp_server(settings, session_scope, current_mailer)
     live = Hub()
     mcp_app = mcp_asgi_app(mcp_server, settings)
 

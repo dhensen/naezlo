@@ -31,6 +31,11 @@ class Mail:
     html: str
 
 
+def one_line(value: str) -> str:
+    """A name as part of a subject: no line breaks, whatever someone called themselves."""
+    return " ".join(value.split())
+
+
 class Mailer:
     def __init__(
         self,
@@ -71,6 +76,19 @@ class Mailer:
         except httpx2.HTTPError as error:
             logger.warning("Mailgun could not be reached: %s", type(error).__name__)
             raise MailError("Mailgun could not be reached") from error
+
+
+async def try_send(mailer: Mailer | None, mail: Mail) -> bool:
+    """Send the mail and say whether it went out. Never raises: what the mail is about
+    (an invitation, a membership, feedback) stands with or without it."""
+    if mailer is None:
+        return False
+    try:
+        await mailer.send(mail)
+    except MailError:
+        # `Mailer.send` logged why.
+        return False
+    return True
 
 
 def create_mailer(settings: Settings) -> Mailer | None:
