@@ -229,6 +229,14 @@ itself when it exists at startup (`FRONTEND_DIST`), so `build` + uvicorn is the 
   A dialog to pick one thing out of many is a `ChoiceDialog` (`components/ChoiceDialog.tsx`: a `combobox` with its
   `option`s below it, then a button to confirm). Tests: `tests/test_item_parent.py`, `src/pages/Subtasks.test.tsx`,
   `frontend/e2e/item-parent.spec.ts` (with `SCREENSHOT_DIR` also pictures, light and dark).
+- An item can go to another list (`move_item_to_list` in `services/items.py`, `POST /api/items/{id}/move-to-list`,
+  MCP `move_item_to_list`), so `item.list_id` read before a lock can be old: a service function that changes a given
+  item, or something on it, takes its lock and then calls `reread_item(session, item)` (`lock=True` when it has no
+  list lock), never a bare `session.refresh(item)`: 409 `item_moved`. Several lists are locked with `_lock_lists`. An
+  event about two lists carries ids, not names. Frontend: the `toList` `ItemChange`, `components/MoveToListDialog.tsx`,
+  `components/ItemElsewhere.tsx`; all lists the user can see: `useOrganizationLists` (`src/orgs/hooks.ts`). Tests:
+  `tests/test_move_to_list.py` (a new function that takes an item gets a row in `CHANGES`),
+  `src/pages/MoveToList.test.tsx`, `frontend/e2e/move-to-list.spec.ts`.
 - A bulk `update(Model)` that must not bump `updated_at` sets `updated_at=Model.updated_at`, and
   uses `.execution_options(synchronize_session="fetch")` so loaded objects get the new values.
 - Audit log: model `AuditEvent` / enum `AuditAction` (`models/audit_event.py`), `record_event(session,

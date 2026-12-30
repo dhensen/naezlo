@@ -1,5 +1,5 @@
 """The MCP write tools: add_item, update_item, complete_item, reopen_item, move_item,
-set_item_parent, delete_item, add_comment, claim_item and release_item."""
+move_item_to_list, set_item_parent, delete_item, add_comment, claim_item and release_item."""
 
 import uuid
 from typing import Any
@@ -21,6 +21,7 @@ WRITE_TOOLS = (
     "complete_item",
     "reopen_item",
     "move_item",
+    "move_item_to_list",
     "set_item_parent",
     "delete_item",
     "add_comment",
@@ -90,6 +91,7 @@ async def test_every_write_tool_explains_itself(app: FastAPI, client: AsyncClien
         "complete_item": ({"item_id", "comment", "session"}, ["item_id"]),
         "reopen_item": ({"item_id"}, ["item_id"]),
         "move_item": ({"item_id", "before_item_id"}, ["item_id"]),
+        "move_item_to_list": ({"item_id", "list_id"}, ["item_id", "list_id"]),
         "set_item_parent": ({"item_id", "parent_item_id"}, ["item_id"]),
         "delete_item": ({"item_id"}, ["item_id"]),
         "add_comment": ({"item_id", "text", "session"}, ["item_id", "text"]),
@@ -302,6 +304,9 @@ async def test_a_viewer_agent_gets_a_clear_permission_error_from_every_write_too
             "complete_item": await error_of(mcp, "complete_item", item_id=a),
             "reopen_item": await error_of(mcp, "reopen_item", item_id=b),
             "move_item": await error_of(mcp, "move_item", item_id=b, before_item_id=a),
+            "move_item_to_list": await error_of(
+                mcp, "move_item_to_list", item_id=b, list_id=list_id
+            ),
             "set_item_parent": await error_of(mcp, "set_item_parent", item_id=b, parent_item_id=a),
             "delete_item": await error_of(mcp, "delete_item", item_id=a),
             "add_comment": await error_of(mcp, "add_comment", item_id=a, text="Hi"),

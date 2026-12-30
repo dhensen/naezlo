@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryKey } from '@tanstack/react-query'
 
 import { api, unwrap } from '../api/client'
 import type { Schemas } from '../api/client'
 import type { NewItemsAt } from '../lists/newItems'
 import { projectsKey } from '../orgs/hooks'
+import type { OrganizationList } from '../orgs/hooks'
 import { projectListsKey } from '../projects/hooks'
 import type { TodoList } from '../projects/hooks'
 
@@ -53,6 +55,8 @@ export function useItems(listId: string) {
 export function useItemLocation(itemId: string) {
   return useQuery({
     queryKey: ['items', itemId, 'location'] as const,
+    // An item can move to another list: an old answer would lead to the list it left.
+    gcTime: 0,
     queryFn: () => unwrap(api.GET('/api/items/{item_id}/location', { params: { path: { item_id: itemId } } })),
   })
 }
@@ -96,6 +100,8 @@ export type ItemChange =
   | { kind: 'move'; item: Item; beforeItemId: string | null }
   /** Make the item the last subtask of `parent`, or an item of its own (null). */
   | { kind: 'parent'; item: Item; parent: Item | null }
+  /** Move it with its subtasks to another list. */
+  | { kind: 'toList'; item: Item; list: OrganizationList }
   | { kind: 'delete'; item: Item }
   /** Give the item to someone, or to nobody (null). */
   | { kind: 'assign'; item: Item; assignee: Assignee | null }
@@ -226,6 +232,7 @@ export function applyItemChange(items: Item[], change: ItemChange, user: Actor, 
       const next = saved ?? { ...moved, parent_id: parentId }
       return renumbered([...others.slice(0, index), next, ...others.slice(index)])
     }
+    case 'toList':
     case 'delete':
       return renumbered(items.filter((item) => item.id !== change.item.id && item.parent_id !== change.item.id))
     case 'assign':
@@ -310,6 +317,13 @@ async function send(change: ItemChange): Promise<Item | undefined> {
           body: { parent_id: change.parent?.id ?? null },
         }),
       )
+    case 'toList':
+      return unwrap(
+        api.POST('/api/items/{item_id}/move-to-list', {
+          params: { path: { item_id: change.item.id } },
+          body: { list_id: change.list.id },
+        }),
+      )
     case 'delete':
       await unwrap(api.DELETE('/api/items/{item_id}', { params: { path: { item_id: change.item.id } } }))
       return undefined
@@ -333,9 +347,15 @@ async function send(change: ItemChange): Promise<Item | undefined> {
  * The change shows at once. The requests of one list go to the server one after another, in
  * the order they were made, so two quick additions keep their order. When the server
  * rejects a change the items go back to what they were, `onError` gets the error and the
- * list is fetched again, which also settles any change that was still waiting.
+ * list is fetched again, which also settles any change that was still waiting. `onMovedAway`
+ * is told when an item has arrived in another list.
  */
-export function useChangeItems(list: TodoList, user: Actor, onError: (error: unknown) => void) {
+export function useChangeItems(
+  list: TodoList,
+  user: Actor,
+  onError: (error: unknown) => void,
+  onMovedAway?: (item: Item, to: OrganizationList) => void,
+) {
   const queryClient = useQueryClient()
   const queryKey = itemsKey(list.id)
   return useMutation({
@@ -351,6 +371,13 @@ export function useChangeItems(list: TodoList, user: Actor, onError: (error: unk
     },
     onSuccess: (saved, change) => {
       queryClient.setQueryData<Item[]>(queryKey, (items) => items && applyItemChange(items, change, user, saved))
+      if (change.kind === 'toList') {
+        // What was loaded of the other list is without the item, and what was loaded of this
+        // list for the item is under the wrong list now.
+        queryClient.removeQueries({ queryKey: ['lists', change.list.id] })
+        queryClient.removeQueries({ queryKey: ['lists', list.id, 'comments'], type: 'inactive' })
+        onMovedAway?.(change.item, change.list)
+      }
     },
     onError: async (error, _change, context) => {
       if (context?.previous !== undefined) {
@@ -360,9 +387,13 @@ export function useChangeItems(list: TodoList, user: Actor, onError: (error: unk
       await queryClient.cancelQueries({ queryKey, exact: true })
       void queryClient.invalidateQueries({ queryKey, exact: true })
     },
-    onSettled: async () => {
+    onSettled: async (_saved, _error, change) => {
       // The project's page shows the number of open items per list, the sidebar per project.
-      for (const counted of [projectListsKey(list.project_id), projectsKey(list.organization_id)]) {
+      const counts: QueryKey[] = [projectListsKey(list.project_id), projectsKey(list.organization_id)]
+      if (change.kind === 'toList' && change.list.project_id !== list.project_id) {
+        counts.push(projectListsKey(change.list.project_id))
+      }
+      for (const counted of counts) {
         await queryClient.cancelQueries({ queryKey: counted, exact: true })
         void queryClient.invalidateQueries({ queryKey: counted, exact: true })
       }

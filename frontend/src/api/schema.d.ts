@@ -342,6 +342,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/items/{item_id}/move-to-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Item To List Route
+         * @description Move the item with its subtasks to another list, where new items go there. It keeps its
+         *     id, link, comments and status. An assignee who cannot change the items of that list is
+         *     taken off.
+         */
+        post: operations["move_item_to_list_route_api_items__item_id__move_to_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items/{item_id}/parent": {
         parameters: {
             query?: never;
@@ -874,6 +896,27 @@ export interface paths {
          *     may share with an invited person without managing the organization.
          */
         get: operations["list_invitees_route_api_orgs__org_id__invitees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Organization Lists Route
+         * @description Every list of the organization that the caller can see, by project (oldest first) and
+         *     then in the project's order. Also a list of a project they have no role on.
+         */
+        get: operations["list_organization_lists_route_api_orgs__org_id__lists_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1722,6 +1765,17 @@ export interface components {
             /** Before Item Id */
             before_item_id: string | null;
         };
+        /**
+         * ItemMoveToList
+         * @description The list of the same organization the item goes to.
+         */
+        ItemMoveToList: {
+            /**
+             * List Id
+             * Format: uuid
+             */
+            list_id: string;
+        };
         /** ItemOut */
         ItemOut: {
             /**
@@ -2028,6 +2082,29 @@ export interface components {
              * @enum {string}
              */
             status: "granted" | "added" | "invited";
+        };
+        /**
+         * ListSummaryOut
+         * @description A list among all those of the organization: what is needed to name it, to choose it and
+         *     to know what the caller may do with it.
+         */
+        ListSummaryOut: {
+            /** Actions */
+            actions: components["schemas"]["ListAction"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
         };
         /** LiveChangeOut */
         LiveChangeOut: {
@@ -2885,6 +2962,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ItemMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_item_to_list_route_api_items__item_id__move_to_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemMoveToList"];
             };
         };
         responses: {
@@ -4133,6 +4245,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InviteeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_organization_lists_route_api_orgs__org_id__lists_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSummaryOut"][];
                 };
             };
             /** @description Validation Error */

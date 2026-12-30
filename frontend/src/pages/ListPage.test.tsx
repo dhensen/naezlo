@@ -274,7 +274,7 @@ test('open items have a drag handle and move to the top or the bottom in one pre
   expect(screen.getByRole('button', { name: 'Move Boil eggs' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Done (1)' }))
   expect(screen.queryByRole('button', { name: 'Move Make tea' })).not.toBeInTheDocument()
-  expect(within(await openMenu('Make tea')).queryByRole('button', { name: /^Move to/ })).not.toBeInTheDocument()
+  expect(within(await openMenu('Make tea')).queryByRole('button', { name: /^Move to (top|bottom)/ })).not.toBeInTheDocument()
   // Already there: switched off.
   expect(within(await openMenu('Buy milk')).getByRole('button', { name: 'Move to top' })).toBeDisabled()
   expect(within(await openMenu('Boil eggs')).getByRole('button', { name: 'Move to bottom' })).toBeDisabled()

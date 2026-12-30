@@ -31,6 +31,8 @@ export interface ItemsContext {
   onChooseParent: (item: Item) => void
   /** Make it a subtask of another item, or an item of its own (null). */
   onSetParent: (item: Item, parent: Item | null) => void
+  /** Ask which list this item goes to. */
+  onChooseList: (item: Item) => void
   /** The item that is open. */
   openedId: string | null
   /** The item a link led to: its row is scrolled to and lights up once. */

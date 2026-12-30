@@ -22,7 +22,7 @@ from naezlo.models import AuditAction, AuditEvent, Item, ItemComment, TodoList
 from naezlo.permissions import ListAccess, ListAction
 from naezlo.principals import Principal
 from naezlo.services.audit import record_event
-from naezlo.services.items import clean_agent_session, shorten
+from naezlo.services.items import clean_agent_session, reread_item, shorten
 
 # What a caller (HTTP API, MCP tools) accepts as a comment.
 CommentText = Annotated[
@@ -84,7 +84,9 @@ async def add_comment(
     agent_session: str | None = None,
 ) -> ItemComment:
     """Add a comment by `principal` to the item and record `item.commented` with an excerpt
-    of the text. `agent_session` is the agent session that writes it (empty: none)."""
+    of the text. `agent_session` is the agent session that writes it (empty: none). 409
+    `item_moved` when the item went to another list in the meantime."""
+    await reread_item(session, item, lock=True)
     comment = ItemComment(
         item_id=item.id,
         created_by_kind=principal.kind,
@@ -131,14 +133,15 @@ async def delete_comment(
 
     Records `item.comment_deleted` (with the author, not the text) and takes the excerpt out
     of the comment's `item.commented` event: a comment is deleted because its text should not
-    be there, so the log does not keep it either.
+    be there, so the log does not keep it either. That event is in the list the item was in
+    when the comment was written, which can be another one than it is in now.
     """
+    await reread_item(session, item, lock=True)
     if not may_delete_comment(principal, access, comment):
         raise ForbiddenError("Only the author of a comment or an admin of the list can delete it")
     await session.execute(
         update(AuditEvent)
         .where(
-            AuditEvent.list_id == item.list_id,
             AuditEvent.target_id == item.id,
             AuditEvent.action == AuditAction.ITEM_COMMENTED.value,
             AuditEvent.details["comment_id"].astext == str(comment.id),

@@ -50,6 +50,7 @@ EVERY_TOOL = {
     "assign_item",
     "release_item",
     "move_item",
+    "move_item_to_list",
     "set_item_parent",
     "delete_item",
     "send_feedback",
@@ -131,7 +132,12 @@ async def test_each_path_offers_the_tools_that_fit_it(
     }
     assert in_project["create_list"]["required"] == ["name"]
     assert in_project["get_list"] == everything["get_list"]
-    assert set(everything) - set(in_list) == {"list_projects", "list_lists", "create_list"}
+    assert set(everything) - set(in_list) == {
+        "list_projects",
+        "list_lists",
+        "create_list",
+        "move_item_to_list",
+    }
 
 
 async def test_feedback_can_be_sent_from_every_path(

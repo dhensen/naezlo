@@ -28,6 +28,8 @@ class AuditAction(enum.StrEnum):
     ITEM_COMPLETED = "item.completed"
     ITEM_REOPENED = "item.reopened"
     ITEM_MOVED = "item.moved"
+    # Recorded in both lists, the one it left and the one it went to.
+    ITEM_MOVED_TO_LIST = "item.moved_to_list"
     ITEM_DELETED = "item.deleted"
     ITEM_ASSIGNED = "item.assigned"
     ITEM_UNASSIGNED = "item.unassigned"

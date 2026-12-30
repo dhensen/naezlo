@@ -11,9 +11,11 @@ import { DeleteListDialog } from '../components/DeleteListDialog'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { EditListDialog } from '../components/ListDialogs'
 import { FocusItem } from '../components/FocusItem'
+import { ItemNotHere, MovedAway } from '../components/ItemElsewhere'
 import { ItemPanel } from '../components/ItemPanel'
 import { ItemRow, SortableItemRow } from '../components/ItemRow'
 import { ModeBadge } from '../components/ModeBadge'
+import { MoveToListDialog } from '../components/MoveToListDialog'
 import { MyListBackgroundDialog } from '../components/MyBackgroundDialog'
 import { ParentDialog } from '../components/ParentDialog'
 import { ShareListDialog } from '../components/ShareDialogs'
@@ -35,6 +37,7 @@ import {
   workableItems,
 } from '../items/hooks'
 import type { Item, ItemChange } from '../items/hooks'
+import { linkedItemPath } from '../items/links'
 import type { Assignment, ItemsContext, Moves, Subtasks } from '../items/rows'
 import { useOpenedItem } from '../items/useOpenedItem'
 import type { OpenedItem } from '../items/useOpenedItem'
@@ -42,7 +45,7 @@ import { DISPLAYS } from '../lists/displays'
 import type { DisplayInfo, ListDisplay } from '../lists/displays'
 import { listAllows, useList, useSetListDisplay } from '../lists/hooks'
 import { useCurrentOrganization, useProjects } from '../orgs/hooks'
-import type { Organization } from '../orgs/hooks'
+import type { Organization, OrganizationList } from '../orgs/hooks'
 import { orgPath, projectPath } from '../orgs/paths'
 import type { TodoList } from '../projects/hooks'
 
@@ -437,9 +440,14 @@ interface ItemsSectionProps {
 
 function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: ItemsSectionProps) {
   const me = useMe()
+  const { slug } = useCurrentOrganization()
   const [error, setError] = useState<unknown>(null)
+  /** The item the user moved to another list last. */
+  const [movedAway, setMovedAway] = useState<{ item: Item; to: OrganizationList } | null>(null)
   const userId = me.data?.user.id ?? ''
-  const change = useChangeItems(list, { id: userId, name: me.data?.user.name ?? '' }, setError)
+  const change = useChangeItems(list, { id: userId, name: me.data?.user.name ?? '' }, setError, (item, to) =>
+    setMovedAway({ item, to }),
+  )
   const canComment = listAllows(list, 'comment')
   // Who an item can be given to; only someone who changes items needs to know.
   const assignees = useAssignees(list.id, canChange)
@@ -478,6 +486,9 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
   /** The item to pick a parent for ("Make a subtask of…", "Move to another item…"). */
   const [choosingParentId, setChoosingParentId] = useState<string | null>(null)
   const childToBe = items.find((item) => item.id === choosingParentId)
+  /** The item to pick another list for ("Move to another list…"). */
+  const [choosingListId, setChoosingListId] = useState<string | null>(null)
+  const leaving = items.find((item) => item.id === choosingListId)
   const [drafts] = useState(() => new Map<string, string>())
   const doneListId = useId()
 
@@ -521,7 +532,8 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
 
   function apply(itemChange: ItemChange) {
     setError(null)
-    if (itemChange.kind === 'delete' && [openedItem?.id, openedItem?.parent_id].includes(itemChange.item.id)) {
+    const leaves = itemChange.kind === 'delete' || itemChange.kind === 'toList'
+    if (leaves && [openedItem?.id, openedItem?.parent_id].includes(itemChange.item.id)) {
       opened.close()
     }
     change.mutate(itemChange)
@@ -615,6 +627,7 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
     onOpen: opened.open,
     onChooseParent: (item) => setChoosingParentId(item.id),
     onSetParent: setParent,
+    onChooseList: (item) => setChoosingListId(item.id),
     openedId,
     linkedId,
   }
@@ -684,9 +697,15 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
       {/* Once on the page: the opened item can cover the list. */}
       {!panelShown && errorMessage}
       {openedId !== null && openedItem === undefined && (
-        <p role="note" className="rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-sm text-ink-700">
-          That item is not in this list any more.
-        </p>
+        <ItemNotHere key={openedId} itemId={openedId} listId={list.id} />
+      )}
+      {movedAway !== null && slug !== undefined && !items.some((item) => item.id === movedAway.item.id) && (
+        <MovedAway
+          title={movedAway.item.title}
+          listName={movedAway.to.name}
+          path={linkedItemPath(slug, movedAway.to.id, movedAway.item.id)}
+          onDismiss={() => setMovedAway(null)}
+        />
       )}
       {items.length === 0 && (
         <p className="rounded-xl border border-dashed border-ink-300 px-4 py-8 text-center text-ink-600">
@@ -818,6 +837,19 @@ function ItemsSection({ list, items, canChange, opened, allShown, onShowAll }: I
             setParent(childToBe, newParent)
           }}
           onClose={() => setChoosingParentId(null)}
+        />
+      )}
+      {leaving !== undefined && (
+        <MoveToListDialog
+          item={leaving}
+          subtasks={subtasksOf(items, leaving)}
+          from={list}
+          onChoose={(to) => {
+            setChoosingListId(null)
+            setMovedAway(null)
+            apply({ kind: 'toList', item: leaving, list: to })
+          }}
+          onClose={() => setChoosingListId(null)}
         />
       )}
     </section>

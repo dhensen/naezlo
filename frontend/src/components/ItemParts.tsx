@@ -159,7 +159,7 @@ interface ItemMenuProps {
 /** The "⋯" of an item: everything that can be done with it besides ticking and opening it. */
 export function ItemMenu({ item, context, moves, opened = false, onAddSubtask, hasSubtasks, onDelete }: ItemMenuProps) {
   const url = useItemUrl(item)
-  const { canChange, assignment, onChange, onMove, onOpen, onChooseParent, onSetParent } = context
+  const { canChange, assignment, onChange, onMove, onOpen, onChooseParent, onSetParent, onChooseList } = context
   const items: OptionsMenuItem[] = []
   /** The first item of a group gets the line above it. */
   const group = (...entries: (OptionsMenuItem | false)[]) => {
@@ -225,6 +225,11 @@ export function ItemMenu({ item, context, moves, opened = false, onAddSubtask, h
       label: 'Make it an item of its own',
       icon: <path d="M13 13.5v-6a1 1 0 0 0-1-1H3.5M6.5 3.5l-3 3 3 3" />,
       onSelect: () => onSetParent(item, null),
+    },
+    canChange && {
+      label: 'Move to another list…',
+      icon: <path d="M8 3.5H3.5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1H8M6.5 8H14M11 5l3 3-3 3" />,
+      onSelect: () => onChooseList(item),
     },
   )
   if (canChange) {

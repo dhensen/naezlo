@@ -1132,6 +1132,21 @@
         "title": "ItemMove",
         "type": "object"
       },
+      "ItemMoveToList": {
+        "description": "The list of the same organization the item goes to.",
+        "properties": {
+          "list_id": {
+            "format": "uuid",
+            "title": "List Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "list_id"
+        ],
+        "title": "ItemMoveToList",
+        "type": "object"
+      },
       "ItemOut": {
         "properties": {
           "agent_session": {
@@ -1952,6 +1967,45 @@
           "grant"
         ],
         "title": "ListShareByEmailOut",
+        "type": "object"
+      },
+      "ListSummaryOut": {
+        "description": "A list among all those of the organization: what is needed to name it, to choose it and\nto know what the caller may do with it.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ListAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project_id",
+          "project_name",
+          "actions"
+        ],
+        "title": "ListSummaryOut",
         "type": "object"
       },
       "LiveChangeOut": {
@@ -3481,6 +3535,60 @@
           }
         },
         "summary": "Move Item Route",
+        "tags": [
+          "items"
+        ]
+      }
+    },
+    "/api/items/{item_id}/move-to-list": {
+      "post": {
+        "description": "Move the item with its subtasks to another list, where new items go there. It keeps its\nid, link, comments and status. An assignee who cannot change the items of that list is\ntaken off.",
+        "operationId": "move_item_to_list_route_api_items__item_id__move_to_list_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemMoveToList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Move Item To List Route",
         "tags": [
           "items"
         ]
@@ -5423,6 +5531,54 @@
         "summary": "List Invitees Route",
         "tags": [
           "invitations"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/lists": {
+      "get": {
+        "description": "Every list of the organization that the caller can see, by project (oldest first) and\nthen in the project's order. Also a list of a project they have no role on.",
+        "operationId": "list_organization_lists_route_api_orgs__org_id__lists_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ListSummaryOut"
+                  },
+                  "title": "Response List Organization Lists Route Api Orgs  Org Id  Lists Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Organization Lists Route",
+        "tags": [
+          "lists"
         ]
       }
     },

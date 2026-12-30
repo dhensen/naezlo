@@ -58,6 +58,9 @@ describe('changes of the items in the cache', () => {
     expect(after(ALL, moveAmongOpen(ALL, PARTY, 1))).toEqual(['Taxes', 'Party', 'Cake', 'Music'])
     expect(after(ALL, moveAmongOpen(ALL, TAXES, 0))).toEqual(['Taxes', 'Party', 'Cake', 'Music'])
     expect(after(ALL, { kind: 'delete', item: PARTY })).toEqual(['Taxes'])
+    const list = { id: 'l2', name: 'Later', project_id: 'p2', project_name: 'Household', actions: [] }
+    expect(after(ALL, { kind: 'toList', item: PARTY, list })).toEqual(['Taxes'])
+    expect(after(ALL, { kind: 'toList', item: CAKE, list })).toEqual(['Party', 'Music', 'Taxes'])
   })
 
   test('a subtask moves among the subtasks of its item', () => {

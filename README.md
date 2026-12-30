@@ -31,6 +31,7 @@ This is a todolist app. Will be built in public.
   notes that describe the task; every item shows who added it (and who completed it) and when
 - Subtasks: an item can have steps of its own, each with its own assignee, due date and comments;
   the item is done when all of them are; an existing item can become a subtask, and the other way round
+- Move an item to another list, also of another project, with its subtasks, comments and link
 - Due dates on items: the row says "Today", "Tomorrow", "Mon" or "15 Dec", red when overdue
 - Agents record the session they work in on an item and on their comments (such as
   `claude --resume <id>` and the working directory), so people can find and resume it later

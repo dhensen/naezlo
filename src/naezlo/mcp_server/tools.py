@@ -57,6 +57,7 @@ from naezlo.services.items import (
     list_items,
     list_subtasks,
     move_item,
+    move_item_to_list,
     set_item_parent,
     shorten,
     unassign_item,
@@ -980,13 +981,43 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             ),
         ] = None,
     ) -> ChangedItem:
-        """Move an item to another place in its list: before another item, or to the end.
+        """Move an item to another place in its list: before another item, or to the end (for
+        another list, see move_item_to_list where you have it).
         Needs the editor role on the list. Its subtasks move with it; a subtask moves among the
         subtasks of its parent (set_item_parent moves it to another item). The result has the
         item's new position; the items in between shift."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
             item = await move_item(ctx.session, ctx.principal, item, before_item_id)
+            return await _changed_item(ctx, item)
+
+    @server.tool(name="move_item_to_list")
+    async def move_item_to_list_tool(  # pyright: ignore[reportUnusedFunction]
+        item_id: ItemId,
+        list_id: Annotated[
+            uuid.UUID, Field(description="The id of the list it goes to, from list_lists")
+        ],
+    ) -> ChangedItem:
+        """Move an item with its subtasks to another list, also one of another project, at the
+        top or the end as that list is set (new_items_at). Use this instead of adding it there
+        and deleting it here: it stays the same item, with its id, link, status and comments. A
+        subtask becomes an item of its own there. Needs the editor role on both lists. An
+        assignee who cannot change the items of that list is taken off, so this fails when that
+        is someone else than you."""
+        async with agent_context() as ctx:
+            item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
+            todo_list, project, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
+            try:
+                item = await move_item_to_list(ctx.session, ctx.principal, item, todo_list, project)
+            except ConflictError as error:
+                if error.code == ITEM_ASSIGNED_TO_OTHER:
+                    raise ConflictError(
+                        error.code,
+                        f"{error.detail}, who cannot change the items of that list, so moving "
+                        "it (or the item it belongs to) would take it off them. Leave it where "
+                        "it is, and use add_comment to suggest the move.",
+                    ) from error
+                raise
             return await _changed_item(ctx, item)
 
     @server.tool(name="set_item_parent")

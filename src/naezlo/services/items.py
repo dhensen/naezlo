@@ -12,6 +12,9 @@ An item can have subtasks: items of the same list with a `parent_id`, one level 
 stand right after their parent in the positions, are moved and deleted with it, and are always
 done when it is done: an item with open subtasks cannot be completed, and reopening a subtask
 reopens its parent. `set_item_parent` makes an existing item a subtask, and back.
+
+An item can go to another list (`move_item_to_list`). So a function that is given an item takes
+its lock and then calls `reread_item`: the item may have left the list the caller was checked for.
 """
 
 import re
@@ -22,10 +25,10 @@ from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BeforeValidator, StringConstraints
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, null, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.errors import AppError, ConflictError
+from naezlo.errors import AppError, ConflictError, NotFoundError
 from naezlo.models import (
     Agent,
     AuditAction,
@@ -98,7 +101,36 @@ async def _lock_list(session: AsyncSession, list_id: uuid.UUID) -> None:
     so the positions stay 1, 2, 3, ... when two of them happen at the same moment. So does a
     change of an item's status, which depends on its subtasks or its parent.
     """
-    await session.execute(select(TodoList.id).where(TodoList.id == list_id).with_for_update())
+    await _lock_lists(session, [list_id])
+
+
+async def _lock_lists(
+    session: AsyncSession, list_ids: Collection[uuid.UUID]
+) -> Collection[uuid.UUID]:
+    """`_lock_list` for several lists, always in the same order: two moves in opposite
+    directions wait for each other instead of blocking each other. Gives the ones that exist."""
+    found = await session.scalars(
+        select(TodoList.id).where(TodoList.id.in_(list_ids)).order_by(TodoList.id).with_for_update()
+    )
+    return found.all()
+
+
+async def reread_item(session: AsyncSession, item: Item, *, lock: bool = False) -> None:
+    """See the item as it is now, after waiting for a lock. With `lock` the item itself is
+    locked too: other transactions that change it or move it to another list wait.
+
+    The caller was allowed to change the list the item was in when the request began. When it
+    was moved to another list since then that says nothing about the list it is in now: 409
+    `item_moved`. 404 when it was deleted.
+    """
+    list_id = item.list_id
+    query = select(Item).where(Item.id == item.id).execution_options(populate_existing=True)
+    if await session.scalar(query.with_for_update() if lock else query) is None:
+        raise NotFoundError("Item not found")
+    if item.list_id != list_id:
+        raise ConflictError(
+            ITEM_MOVED, "This item was just moved to another list. Look it up again."
+        )
 
 
 async def _shift_positions(
@@ -160,6 +192,7 @@ async def list_subtasks(session: AsyncSession, item: Item) -> list[Item]:
 
 ITEM_NOT_ASSIGNED = "item_not_assigned"
 OPEN_SUBTASKS = "open_subtasks"
+ITEM_MOVED = "item_moved"
 INVALID_PARENT = "invalid_parent"
 PARENT_IS_DONE = "parent_is_done"
 ITEM_ASSIGNED_TO_OTHER = "item_assigned_to_other"
@@ -223,8 +256,7 @@ async def _require_no_open_subtasks(session: AsyncSession, item: Item) -> None:
 
 async def _lock_item(session: AsyncSession, item: Item) -> None:
     """Make other transactions that assign this item wait, and see it as it is now."""
-    await session.execute(select(Item.id).where(Item.id == item.id).with_for_update())
-    await session.refresh(item)
+    await reread_item(session, item, lock=True)
 
 
 async def item_assignees(
@@ -524,7 +556,7 @@ async def update_item(
         # The rules about subtasks need the other items to stay as they are, and the status
         # as it is now that nobody else can change it.
         await _lock_list(session, item.list_id)
-        await session.refresh(item)
+    await reread_item(session, item, lock=True)
     old = _editable(item)
     status_action: AuditAction | None = None
     if title is not None:
@@ -614,7 +646,7 @@ async def move_item(
     """
     await _lock_list(session, item.list_id)
     # The position as it is now that nobody else can change it.
-    await session.refresh(item)
+    await reread_item(session, item)
     old = item.position
     # The position right after the place the item goes to, with everything still in place.
     if before_item_id is None:
@@ -674,7 +706,7 @@ async def set_item_parent(
     """
     await _lock_list(session, item.list_id)
     # The parent, the status and the position as they are now that nobody can change them.
-    await session.refresh(item)
+    await reread_item(session, item)
     if parent_id == item.parent_id:
         return item
     former = None if item.parent_id is None else await session.get_one(Item, item.parent_id)
@@ -708,12 +740,122 @@ async def set_item_parent(
     return item
 
 
+async def move_item_to_list(
+    session: AsyncSession,
+    principal: Principal,
+    item: Item,
+    target: TodoList,
+    target_project: Project,
+) -> Item:
+    """Move the item, with its subtasks, to another list of the organization, where new items
+    go in that list (`new_items_at`). A subtask becomes an item of its own there. It stays the
+    same item: only its list, its place and possibly its assignee change.
+
+    An assignee who cannot change the items of the target list is taken off, also of a subtask;
+    409 `item_assigned_to_other` when `principal` is an agent and someone else holds it. The
+    list it is in already changes nothing and records nothing.
+
+    The caller has checked that `principal` may change the items of both lists. Both get the
+    event, with the ids of the lists only: a reader of one may not know the other.
+    """
+    if target.id == item.list_id:
+        return item
+    if target.id not in await _lock_lists(session, [item.list_id, target.id]):
+        raise NotFoundError("List not found")
+    await reread_item(session, item)
+    # Where new items go, as it is now.
+    await session.refresh(target)
+    # Locked, so nobody is assigned while the assignees are looked at.
+    block = list(
+        await session.scalars(
+            select(Item)
+            .where((Item.id == item.id) | (Item.parent_id == item.id))
+            .order_by(Item.position)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    source = await session.get_one(TodoList, item.list_id)
+    await _unassign_for_list(session, principal, block, source, target, target_project)
+
+    old, size = item.position, len(block)
+    lists = {"from_list_id": str(source.id), "to_list_id": str(target.id)}
+    await _record(
+        session, principal, AuditAction.ITEM_MOVED_TO_LIST, item, source.project_id, **lists
+    )
+    if target.new_items_at is NewItemsAt.TOP:
+        await _shift_positions(session, target.id, 1, None, size)
+        new = 1
+    else:
+        last = await session.scalar(
+            select(func.max(Item.position)).where(Item.list_id == target.id)
+        )
+        new = (last or 0) + 1
+    is_item = Item.id == item.id
+    await session.execute(
+        update(Item)
+        .where(Item.id.in_([each.id for each in block]))
+        .values(
+            list_id=target.id,
+            position=Item.position + (new - old),
+            parent_id=case((is_item, null()), else_=Item.parent_id),
+            # The subtasks only came along; the item itself was changed.
+            updated_at=case((is_item, func.now()), else_=Item.updated_at),
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+    # Close the gap they leave.
+    await _shift_positions(session, source.id, old + size, None, -size)
+    await session.refresh(item)
+    await _record(
+        session, principal, AuditAction.ITEM_MOVED_TO_LIST, item, target.project_id, **lists
+    )
+    return item
+
+
+async def _unassign_for_list(
+    session: AsyncSession,
+    principal: Principal,
+    items: Collection[Item],
+    source: TodoList,
+    target: TodoList,
+    target_project: Project,
+) -> None:
+    """Take the assignees off these items of `source` who cannot change the items of `target`,
+    each with its own event in `source`. The caller holds the locks of the items."""
+    assigned = [item for item in items if item.assignee_id is not None]
+    if not assigned:
+        return
+    allowed = {
+        (candidate.kind, candidate.id)
+        for candidate in await assignable_principals(session, target, target_project)
+    }
+    source_project = await session.get_one(Project, source.project_id)
+    for item in assigned:
+        if (item.assignee_kind, item.assignee_id) in allowed:
+            continue
+        await _require_may_reassign(session, principal, item, source, source_project)
+        previous = await _assignee_details(session, item)
+        item.assignee_kind = None
+        item.assignee_id = None
+        await session.flush()
+        await session.refresh(item)
+        await _record(
+            session,
+            principal,
+            AuditAction.ITEM_UNASSIGNED,
+            item,
+            source.project_id,
+            previous_assignee=previous,
+        )
+
+
 async def delete_item(session: AsyncSession, principal: Principal, item: Item) -> None:
     """Remove the item with its subtasks and close the gap they leave in the positions.
     `principal` is the actor, for the audit log, which gets an event for each of them."""
     list_id = item.list_id
     await _lock_list(session, list_id)
-    await session.refresh(item)
+    await reread_item(session, item)
     position = item.position
     subtasks = await list_subtasks(session, item)
     for subtask in subtasks:

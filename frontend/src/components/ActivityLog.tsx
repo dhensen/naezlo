@@ -4,6 +4,7 @@ import { describeEvent, eventChanges, eventExcerpt } from '../audit/describe'
 import type { DescribeContext } from '../audit/describe'
 import { useActivity } from '../audit/hooks'
 import type { ActionGroup, ActivityFilters, ActivityScope, AuditEvent } from '../audit/hooks'
+import { useCurrentOrganization, useOrganizationLists } from '../orgs/hooks'
 import { ErrorMessage } from './ErrorMessage'
 import { ModeIcon } from './ModeBadge'
 
@@ -37,7 +38,12 @@ export function ActivityLog({ scope, listNames }: ActivityLogProps) {
   const activity = useActivity(scope, filters)
   const filtered = actor !== '' || group !== ''
   const events = activity.data?.pages.flatMap((page) => page.events)
-  const context: DescribeContext = { scope: scope.kind, listNames }
+  // An item can come from or go to a list of another project; only then are its names needed.
+  const { organization } = useCurrentOrganization()
+  const movesShown = events?.some((event) => event.action === 'item.moved_to_list') ?? false
+  const lists = useOrganizationLists(organization?.id ?? '', organization !== null && movesShown)
+  const visibleLists = new Map(lists.data?.map((list) => [list.id, list.name]))
+  const context: DescribeContext = { scope: scope.kind, listNames, visibleLists }
   // In a project's log the project's own changes are with those of its lists.
   const groups: { value: ActionGroup | ''; label: string }[] = [
     { value: '', label: 'All changes' },

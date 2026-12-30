@@ -86,6 +86,25 @@ test.each([
   expect(describeEvent(auditEvent(BACKLOG, action, details), IN_LIST)).toBe(sentence)
 })
 
+test('an item that went to another list: named when the reader can see that list', () => {
+  const details = { title: 'Buy milk', from_list_id: BACKLOG.id, to_list_id: 'l2' }
+  const left = auditEvent(BACKLOG, 'item.moved_to_list', details)
+  const arrived = auditEvent({ ...BACKLOG, id: 'l2' }, 'item.moved_to_list', details)
+  const visibleLists = new Map([
+    [BACKLOG.id, BACKLOG.name],
+    ['l2', 'Groceries'],
+  ])
+
+  expect(describeEvent(left, IN_LIST)).toBe('moved "Buy milk" to another list')
+  expect(describeEvent(arrived, IN_LIST)).toBe('moved "Buy milk" here from another list')
+  expect(describeEvent(left, { ...IN_LIST, visibleLists })).toBe('moved "Buy milk" to the list "Groceries"')
+  expect(describeEvent(arrived, { ...IN_LIST, visibleLists })).toBe('moved "Buy milk" here from the list "Backlog"')
+  expect(describeEvent(left, IN_PROJECT)).toBe('moved "Buy milk" from the list "Backlog" to another list')
+  expect(describeEvent(arrived, { ...IN_PROJECT, visibleLists })).toBe(
+    'moved "Buy milk" to the list "Groceries" from the list "Backlog"',
+  )
+})
+
 test('a project log names the list of an item or a list grant, when the list still exists', () => {
   const added = auditEvent(BACKLOG, 'item.created', { title: 'Buy milk' })
   expect(describeEvent(added, IN_PROJECT)).toBe('added "Buy milk" in the list "Backlog"')
