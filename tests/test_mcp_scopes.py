@@ -14,7 +14,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.models import ListRole
+from naezlo.models import Feedback, ListRole
 from tests.test_mcp import (
     INITIALIZE,
     MCP_HEADERS,
@@ -49,6 +49,7 @@ EVERY_TOOL = {
     "release_item",
     "move_item",
     "delete_item",
+    "send_feedback",
 }
 
 
@@ -128,6 +129,25 @@ async def test_each_path_offers_the_tools_that_fit_it(
     assert in_project["create_list"]["required"] == ["name"]
     assert in_project["get_list"] == everything["get_list"]
     assert set(everything) - set(in_list) == {"list_projects", "list_lists", "create_list"}
+
+
+async def test_feedback_can_be_sent_from_every_path(
+    app: FastAPI, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    s = await setup(client, db_session)
+
+    async with running(app):
+        for path, scope in (
+            ("/mcp", "none"),
+            (f"/mcp/p/{s.project}", "project"),
+            (f"/mcp/l/{s.first}", "list"),
+            # An address that leads nowhere is itself something to report.
+            (f"/mcp/l/{uuid.uuid4()}", "list"),
+        ):
+            async with connected(app, s.token, path) as mcp:
+                receipt = await call(mcp, "send_feedback", text="A tool is missing")
+            stored = await db_session.get_one(Feedback, uuid.UUID(receipt["id"]))
+            assert stored.scope_kind == scope, path
 
 
 async def test_a_project_path_only_reaches_that_project(

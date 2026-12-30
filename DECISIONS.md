@@ -727,3 +727,16 @@ The row had grown to ten controls and, on a phone, 132px for an item with nothin
 - **Who and when** is one closed line at the end, "Added by Ada, 16 Dec 2026", which opens to who completed the item and the agent session.
 - **Subtasks** start folded on a phone and unfolded on a wider screen. The opened item always shows them.
 - **Later things have a place**: a card of a board is this row without the handle, with the column as a line under the due date; a time, reminders and repeating go behind the due date; a list across projects is this row with the list's name in the quiet line.
+
+## Feedback from agents (2026-12-30)
+
+An agent that misses a tool or is misled by a description says so in chat, to a person who cannot change it. `send_feedback` brings it to the people who run the server.
+
+- **One tool, one text**: `send_feedback(text)`, 1 to 4000 characters, answers `{id, created_at}`. No kind, tool name or item id: prose carries them, and an option is one more thing an agent has to know about.
+- **When to use it is most of the feature**: a sentence in the server instructions, and the description: one problem per call, at the moment it happens (an agent that is asked for improvements gives a wish list); still tell the person you work for; no item contents, names of people or secrets; not for progress or questions about an item (`add_comment`).
+- **Any connected agent may send**, also one without a list or project, and on every address. It is the one tool that also works on a constrained address whose project or list the agent cannot see (`agent_context(scope_must_exist=False)`): it reads neither, and a wrong address is something to report.
+- **Stored in `feedback`** (`models/feedback.py`, `services/feedback.py`): the organization (cascade), the author as kind, id and name (no foreign key, like a comment, so people can use the same table later), the name of the OAuth client (which tool the agent runs in), what the address limited the connection to (`none | project | list`, not which one), the text and the time. Rows are only added. No audit event and nothing live: no project, list or item changes.
+- **The client's name comes with the token**: `resolve_token_bearer` gives the agent's `Principal` and the client's name, `resolve_access_token` still only the `Principal`.
+- **At most 20 per agent per 24 hours** (429 `feedback_limit`, which says to tell the person instead). The count and the insert are one step under an advisory lock per sender that lasts until the transaction ends.
+- **Mail**: with `FEEDBACK_EMAIL` set and email on, every feedback is mailed there, after its transaction is committed: a slow mail server holds no transaction or lock, and a failing mail keeps the row. Without the setting the rows are the only record. Feedback stays in the install it was sent to; a self-hosted one sends nothing to anyone else.
+- **Not done**: a page where owners and admins see what their agents sent, a switch to turn the tool off, feedback from people in the UI, and feedback as items on a list (it needs a principal that writes across organizations).
