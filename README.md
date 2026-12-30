@@ -179,7 +179,8 @@ id>` only that list (the ids are in the page addresses, `/o/<org>/p/<project id>
 `/o/<org>/l/<list id>`). The "Connect" panel offers the project address under "Limit to". A limit
 only narrows what the agent sees in that tool; what it may do is still what is shared with it.
 The agent then has tools to read projects, lists and items (`get_item` gives one item with its full
-notes and its comments), to add, change, complete, move and delete items, and to comment on them. Everything it does is in the "Activity" tab of the list and of the project, which
+notes and its comments), to add, change, complete, move and delete items, to assign them to people and
+agents (never an item that someone else already has), and to comment on them. Everything it does is in the "Activity" tab of the list and of the project, which
 their admins can open.
 
 # Configuring invitation emails

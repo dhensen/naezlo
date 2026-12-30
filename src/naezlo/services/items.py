@@ -5,6 +5,8 @@ the list and the list mode (`list_access` in `naezlo.permissions`).
 
 An item can have an assignee: the person or agent who works on it. In a list with
 `assignment_required` only the assignee can complete an item, which `update_item` checks.
+People assign freely; an agent never changes the assignee of an item someone else holds, which
+`assign_item` and `unassign_item` check.
 
 An item can have subtasks: items of the same list with a `parent_id`, one level deep. They
 stand right after their parent in the positions, are moved and deleted with it, and are always
@@ -239,6 +241,19 @@ async def item_assignees(
     return assignees
 
 
+async def _require_may_reassign(
+    session: AsyncSession, principal: Principal, item: Item, todo_list: TodoList, project: Project
+) -> None:
+    """Refuse when an agent would change the assignee of an item that someone else holds: 409
+    `item_assigned_to_other`. People may. A holder who can no longer change the list's items
+    counts as nobody (`item_assignees`). The caller holds the item lock."""
+    if not principal.is_agent:
+        return
+    holder = (await item_assignees(session, todo_list, project, [item])).get(item.id)
+    if holder is not None and (holder.kind, holder.id) != (principal.kind, principal.id):
+        raise ConflictError(ITEM_ASSIGNED_TO_OTHER, f"This item is assigned to {holder.name}")
+
+
 async def assign_item(
     session: AsyncSession,
     principal: Principal,
@@ -248,19 +263,19 @@ async def assign_item(
     assignee_kind: PrincipalKind,
     assignee_id: uuid.UUID,
     *,
-    only_if_free: bool = False,
     agent_session: str | None = None,
 ) -> Item:
-    """Make the user or agent the item's assignee, in place of whoever it was.
+    """Make the user or agent the item's assignee, in place of whoever it was. An agent can only
+    do that with an item that is free or its own.
 
     With an `agent_session` (an agent claiming the item for its session) that becomes the
     item's agent session too, recorded in the `item.assigned` event. When the item already
     has this assignee, only the agent session changes (an `item.updated` event).
 
     422 `invalid_assignee` when they cannot change the items of the list
-    (`assignable_principals`). With `only_if_free` (someone picking the item up for
-    themselves) 409 `item_assigned_to_other` when another assignee still has it. Assigning
-    the item to the assignee it already has changes nothing and records nothing.
+    (`assignable_principals`). 409 `item_assigned_to_other` when `principal` is an agent and
+    someone else holds the item. Assigning the item to the assignee it already has changes
+    nothing and records nothing.
     """
     assignable = {
         (candidate.kind, candidate.id): candidate
@@ -282,11 +297,8 @@ async def assign_item(
         return await update_item(
             session, principal, item, agent_session=agent_session, set_agent_session=True
         )
+    await _require_may_reassign(session, principal, item, todo_list, project)
     previous = await _assignee_details(session, item)
-    if only_if_free and item.assignee_kind is not None and item.assignee_id is not None:
-        holder = assignable.get((item.assignee_kind, item.assignee_id))
-        if holder is not None:
-            raise ConflictError(ITEM_ASSIGNED_TO_OTHER, f"This item is assigned to {holder.name}")
     item.assignee_kind = assignee_kind
     item.assignee_id = assignee_id
     session_details: dict[str, object] = {}
@@ -308,9 +320,13 @@ async def assign_item(
     return item
 
 
-async def unassign_item(session: AsyncSession, principal: Principal, item: Item) -> Item:
-    """Take the assignee off the item. An item without one stays as it is, without an event."""
+async def unassign_item(
+    session: AsyncSession, principal: Principal, item: Item, todo_list: TodoList, project: Project
+) -> Item:
+    """Take the assignee off the item. An item without one stays as it is, without an event.
+    409 `item_assigned_to_other` when `principal` is an agent and someone else holds the item."""
     await _lock_item(session, item)
+    await _require_may_reassign(session, principal, item, todo_list, project)
     previous = await _assignee_details(session, item)
     if previous is None:
         return item

@@ -1,6 +1,7 @@
 """Assignees: who can be assigned to an item, and lists where only the assignee completes it."""
 
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -8,7 +9,19 @@ from httpx import AsyncClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from naezlo.models import Item, ListRole, MembershipRole, PrincipalKind, ProjectRole
+from naezlo.errors import ConflictError
+from naezlo.models import (
+    Agent,
+    Item,
+    ListRole,
+    MembershipRole,
+    PrincipalKind,
+    Project,
+    ProjectRole,
+    TodoList,
+)
+from naezlo.principals import Principal
+from naezlo.services.items import assign_item, unassign_item
 from tests.helpers import add_in_savepoint, add_member, grant_list_role, sign_in
 from tests.test_audit import all_events, last_event
 from tests.test_items import ITEM_NOT_FOUND, ada_list, create, join
@@ -335,3 +348,125 @@ async def test_a_person_cannot_complete_an_item_an_agent_picked_up(
     assert response.status_code == 409, response.text
     assert response.json()["code"] == "item_assigned_to_other"
     assert authorized.agent["name"] in response.json()["detail"]
+
+
+@dataclass
+class AgentWorld:
+    """A mixed list of Ada's with one item, its editors Grace, `agent` and `helper` (agents)."""
+
+    session: AsyncSession
+    todo_list: TodoList
+    project: Project
+    item: Item
+    ada: str
+    grace: str
+    agent: Principal
+    helper: Principal
+
+    async def assign(self, by: Principal, kind: PrincipalKind, assignee_id: uuid.UUID) -> Item:
+        return await assign_item(
+            self.session, by, self.item, self.todo_list, self.project, kind, assignee_id
+        )
+
+    async def unassign(self, by: Principal) -> Item:
+        return await unassign_item(self.session, by, self.item, self.todo_list, self.project)
+
+    @property
+    def holder(self) -> uuid.UUID | None:
+        return self.item.assignee_id
+
+
+async def agent_world(
+    client: AsyncClient, other_client: AsyncClient, session: AsyncSession
+) -> AgentWorld:
+    ada = (await sign_in(client))["user"]["id"]
+    org_id = (await client.get("/api/me")).json()["organizations"][0]["id"]
+    list_id = await make_list(client, org_id, "Chores", "mixed")
+    todo_list = await session.get_one(TodoList, uuid.UUID(list_id))
+    grace = await join(session, other_client, org_id, str(todo_list.project_id), ProjectRole.EDITOR)
+    agents = [Agent(organization_id=uuid.UUID(org_id), name=name) for name in ("Claude", "Helper")]
+    session.add_all(agents)
+    await session.flush()
+    for agent in agents:
+        await grant_agent(session, list_id, str(agent.id), ListRole.EDITOR)
+    item = await create(client, f"/api/lists/{list_id}/items")
+    return AgentWorld(
+        session=session,
+        todo_list=todo_list,
+        project=await session.get_one(Project, todo_list.project_id),
+        item=await session.get_one(Item, uuid.UUID(item["id"])),
+        ada=ada,
+        grace=grace,
+        agent=Principal.for_agent(agents[0]),
+        helper=Principal.for_agent(agents[1]),
+    )
+
+
+async def test_an_agent_assigns_a_free_item_and_its_own(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    w = await agent_world(client, other_client, db_session)
+
+    # Free, to another agent; then that agent hands its own item to a person.
+    await w.assign(w.agent, PrincipalKind.AGENT, w.helper.id)
+    assert w.holder == w.helper.id
+    await w.assign(w.helper, PrincipalKind.USER, uuid.UUID(w.grace))
+    assert w.holder == uuid.UUID(w.grace)
+
+    event = await last_event(db_session)
+    assert (event.action, event.actor_id) == ("item.assigned", w.helper.id)
+    assert event.details["assignee"] == user(w.grace, "Grace")
+    assert event.details["previous_assignee"]["name"] == "Helper"
+
+
+@pytest.mark.parametrize("held_by", ["person", "agent"])
+async def test_an_agent_never_changes_the_assignee_of_an_item_someone_else_holds(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession, held_by: str
+) -> None:
+    w = await agent_world(client, other_client, db_session)
+    kind, holder_id, name = (
+        (PrincipalKind.USER, uuid.UUID(w.grace), "Grace")
+        if held_by == "person"
+        else (PrincipalKind.AGENT, w.helper.id, "Helper")
+    )
+    assert (await assign(client, str(w.item.id), kind.value, str(holder_id))).status_code == 200
+    before = len(await all_events(db_session))
+
+    with pytest.raises(ConflictError, match=f"assigned to {name}") as to_itself:
+        await w.assign(w.agent, PrincipalKind.AGENT, w.agent.id)
+    with pytest.raises(ConflictError, match=f"assigned to {name}") as to_ada:
+        await w.assign(w.agent, PrincipalKind.USER, uuid.UUID(w.ada))
+    with pytest.raises(ConflictError, match=f"assigned to {name}") as released:
+        await w.unassign(w.agent)
+    # Naming the assignee it already has changes nothing, so it is not refused either.
+    await w.assign(w.agent, kind, holder_id)
+
+    for refused in (to_itself, to_ada, released):
+        assert refused.value.code == "item_assigned_to_other"
+    assert w.holder == holder_id
+    assert len(await all_events(db_session)) == before
+
+    # A person still takes it over, and takes an assignee off.
+    taken = await assign(client, str(w.item.id), "user", w.ada)
+    assert taken.json()["assignee"] == user(w.ada, "Ada")
+    removed = await other_client.delete(f"/api/items/{w.item.id}/assignee")
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["assignee"] is None
+
+
+async def test_for_an_agent_a_holder_who_lost_access_counts_as_nobody(
+    client: AsyncClient, other_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    w = await agent_world(client, other_client, db_session)
+    await w.assign(w.agent, PrincipalKind.USER, uuid.UUID(w.grace))
+    await grant_list_role(db_session, str(w.todo_list.id), w.grace, ListRole.VIEWER)
+
+    async with db_session.begin_nested() as savepoint:
+        await w.unassign(w.agent)
+        assert w.holder is None
+        await savepoint.rollback()
+    await db_session.refresh(w.item)
+    assert w.holder == uuid.UUID(w.grace)
+
+    await w.assign(w.agent, PrincipalKind.USER, uuid.UUID(w.ada))
+    assert w.holder == uuid.UUID(w.ada)

@@ -28,6 +28,7 @@ from naezlo.permissions import (
     ListAccess,
     ListAction,
     accessible_lists,
+    assignable_principals,
     effective_project_role,
     effective_project_roles,
     list_access,
@@ -150,6 +151,13 @@ class AssigneeInfo(BaseModel):
     name: str
 
 
+class AssigneeList(BaseModel):
+    assignees: list[AssigneeInfo] = Field(
+        description="Who an item of the list can be assigned to: people first, each kind by "
+        "name. Pass an id as assignee_id to assign_item or add_item"
+    )
+
+
 class ItemInfo(BaseModel):
     id: uuid.UUID
     title: str
@@ -160,7 +168,7 @@ class ItemInfo(BaseModel):
     notes: str | None
     status: ItemStatus
     assignee: AssigneeInfo | None = Field(
-        description="Who works on the item; null when nobody picked it up yet"
+        description="Who the item is assigned to; null when it is free"
     )
     assigned_to_you: bool = Field(description="Whether you are the assignee")
     position: int = Field(description="Place in the list, starting at 1")
@@ -254,6 +262,8 @@ class DeletedItem(BaseModel):
 
 ItemId = Annotated[uuid.UUID, Field(description="The id of an item from get_list or add_item")]
 
+ASSIGNEE_HINT = "The id of a person or an agent from list_assignees"
+
 DueOnParameter = Annotated[
     str | None,
     Field(
@@ -316,9 +326,7 @@ def _item_info(ctx: AgentContext, item: Item, assignee: Principal | None) -> Ite
         url=ctx.settings.item_url(item.id),
         notes=item.notes,
         status=item.status,
-        assignee=None
-        if assignee is None
-        else AssigneeInfo(kind=assignee.kind, id=assignee.id, name=assignee.name),
+        assignee=None if assignee is None else _assignee_info(assignee),
         assigned_to_you=assignee is not None and (assignee.kind, assignee.id) == (you.kind, you.id),
         position=item.position,
         parent_item_id=item.parent_id,
@@ -332,11 +340,35 @@ def _item_info(ctx: AgentContext, item: Item, assignee: Principal | None) -> Ite
 
 async def _changed_item(ctx: AgentContext, item: Item) -> ChangedItem:
     """The item as a tool returns it after a change, with its assignee looked up."""
-    todo_list = await ctx.session.get_one(TodoList, item.list_id)
-    project = await ctx.session.get_one(Project, todo_list.project_id)
+    todo_list, project = await _list_of(ctx, item)
     assignees = await item_assignees(ctx.session, todo_list, project, [item])
     info = _item_info(ctx, item, assignees.get(item.id))
     return ChangedItem(**info.model_dump(), list_id=item.list_id)
+
+
+def _assignee_info(assignee: Principal) -> AssigneeInfo:
+    return AssigneeInfo(kind=assignee.kind, id=assignee.id, name=assignee.name)
+
+
+async def _list_of(ctx: AgentContext, item: Item) -> tuple[TodoList, Project]:
+    """The list the item is in, and its project."""
+    todo_list = await ctx.session.get_one(TodoList, item.list_id)
+    return todo_list, await ctx.session.get_one(Project, todo_list.project_id)
+
+
+async def _assignable(
+    ctx: AgentContext, todo_list: TodoList, project: Project, assignee_id: uuid.UUID
+) -> Principal:
+    """The person or agent with this id, when an item of the list can be assigned to them."""
+    for principal in await assignable_principals(ctx.session, todo_list, project):
+        if principal.id == assignee_id:
+            return principal
+    raise AppError(
+        422,
+        "invalid_assignee",
+        f"An item of this list cannot be assigned to {assignee_id}: call list_assignees for "
+        "who can be assigned.",
+    )
 
 
 def _list_item_info(
@@ -663,15 +695,29 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 "other subtasks. A subtask cannot have subtasks"
             ),
         ] = None,
+        assignee_id: Annotated[
+            uuid.UUID | None,
+            Field(
+                description=f"Optional: who the item is for. {ASSIGNEE_HINT}; leave out to "
+                "leave the item free"
+            ),
+        ] = None,
     ) -> ChangedItem:
         """Add an open item to a list, at the top or the end as the list is set (new_items_at
         in list_lists), optionally with the day it is due (due_on). With parent_item_id it
         becomes a subtask: a step of that item, which can only be completed when all its
-        subtasks are. Needs the editor role on the list (see role in list_lists). Use move_item
-        to put it somewhere else in the list."""
+        subtasks are. With assignee_id it is assigned in the same step, such as a task for a
+        person; when that fails, no item is added. Needs the editor role on the list (see role
+        in list_lists). Use move_item to put it somewhere else in the list."""
         async with agent_context() as ctx:
-            todo_list, _, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
+            todo_list, project, _ = await _accessible_list(ctx, list_id, ListAction.CHANGE_ITEMS)
             due = None if due_on is None else _due_on(due_on)
+            # Checked first, so an id that cannot be assigned has added nothing.
+            assignee = (
+                None
+                if assignee_id is None
+                else await _assignable(ctx, todo_list, project, assignee_id)
+            )
             item = await create_item(
                 ctx.session,
                 ctx.principal,
@@ -682,6 +728,16 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                 due_on=due,
                 parent_id=parent_item_id,
             )
+            if assignee is not None:
+                item = await assign_item(
+                    ctx.session,
+                    ctx.principal,
+                    item,
+                    todo_list,
+                    project,
+                    assignee.kind,
+                    assignee.id,
+                )
             return await _changed_item(ctx, item)
 
     @server.tool(name="update_item")
@@ -822,8 +878,7 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
         an item that is already yours stays yours (a session you pass is still saved)."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
-            todo_list = await ctx.session.get_one(TodoList, item.list_id)
-            project = await ctx.session.get_one(Project, todo_list.project_id)
+            todo_list, project = await _list_of(ctx, item)
             try:
                 item = await assign_item(
                     ctx.session,
@@ -833,7 +888,6 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
                     project,
                     ctx.principal.kind,
                     ctx.principal.id,
-                    only_if_free=True,
                     agent_session=session,
                 )
             except ConflictError as error:
@@ -845,20 +899,63 @@ def register_tools(server: MCPServer, agent_context: AgentContextFactory) -> Non
             return await _changed_item(ctx, item)
 
     @server.tool()
+    async def list_assignees(  # pyright: ignore[reportUnusedFunction]
+        list_id: Annotated[uuid.UUID, Field(description="The id of a list from list_lists")],
+    ) -> AssigneeList:
+        """The people and agents an item of a list can be assigned to: everyone who can change
+        its items. Use it to find the assignee_id for assign_item and add_item."""
+        async with agent_context() as ctx:
+            todo_list, project, _ = await _accessible_list(ctx, list_id, ListAction.READ)
+            principals = await assignable_principals(ctx.session, todo_list, project)
+            return AssigneeList(assignees=[_assignee_info(principal) for principal in principals])
+
+    @server.tool(name="assign_item")
+    async def assign_item_tool(  # pyright: ignore[reportUnusedFunction]
+        item_id: ItemId,
+        assignee_id: Annotated[uuid.UUID, Field(description=ASSIGNEE_HINT)],
+    ) -> ChangedItem:
+        """Assign an item to a person or another agent: one that has no assignee, or one of your
+        own that you hand over. Fails when someone else holds the item: leave it to them. To
+        pick an item up yourself, use claim_item, which also saves your session. Needs the
+        editor role on the item's list. In a list with assignment_required only the new
+        assignee can complete the item."""
+        async with agent_context() as ctx:
+            item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
+            todo_list, project = await _list_of(ctx, item)
+            assignee = await _assignable(ctx, todo_list, project, assignee_id)
+            try:
+                item = await assign_item(
+                    ctx.session,
+                    ctx.principal,
+                    item,
+                    todo_list,
+                    project,
+                    assignee.kind,
+                    assignee.id,
+                )
+            except ConflictError as error:
+                raise ConflictError(
+                    error.code,
+                    f"{error.detail}. You can only assign an item that is free or your own: "
+                    "leave it to them, and use add_comment to suggest a change.",
+                ) from error
+            return await _changed_item(ctx, item)
+
+    @server.tool()
     async def release_item(item_id: ItemId) -> ChangedItem:  # pyright: ignore[reportUnusedFunction]
         """Give an item back that you picked up with claim_item but will not finish, so
         someone else can take it. Needs the editor role on the item's list. Fails when the
         item is assigned to someone else; an item without an assignee stays as it is."""
         async with agent_context() as ctx:
             item = await _accessible_item(ctx, item_id, ListAction.CHANGE_ITEMS)
-            changed = await _changed_item(ctx, item)
-            if changed.assignee is not None and not changed.assigned_to_you:
+            todo_list, project = await _list_of(ctx, item)
+            try:
+                item = await unassign_item(ctx.session, ctx.principal, item, todo_list, project)
+            except ConflictError as error:
                 raise ConflictError(
-                    ITEM_ASSIGNED_TO_OTHER,
-                    f"This item is assigned to {changed.assignee.name}, not to you: "
-                    "you can only release your own items.",
-                )
-            item = await unassign_item(ctx.session, ctx.principal, item)
+                    error.code,
+                    f"{error.detail}, not to you: you can only release your own items.",
+                ) from error
             return await _changed_item(ctx, item)
 
     @server.tool(name="move_item")
